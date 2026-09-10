@@ -1,0 +1,134 @@
+# Architektura
+
+## Założenia
+
+- **Zwykła komenda terminalowa:** wypisuje wynik i kończy działanie. Nie ma TUI, GUI, serwera, bazy danych, demona, usług systemd, pliku konfiguracyjnego ani pamięci podręcznej.
+- **Źródła danych:** główne dane pochodzą z lokalnego Portage. ebuilds.info tylko je uzupełnia i nigdy nie nadpisuje.
+- **Prosty kod:** skryptowy, bez zbędnych warstw abstrakcji.
+- **Języki:** komunikaty programu są po angielsku, a dokumentacja po polsku.
+
+## Struktura
+
+```text
+eb/
+  __init__.py     wersja programu
+  cli.py          argumenty, rozwiązanie nazwy, złożenie tabeli, statusy, wydruk
+  api.py          klient ebuilds.info (httpx)
+  local.py        odczyt z Portage: repozytoria, ebuildy, wersje zainstalowane,
+                  porządek wersji, status KEYWORDS
+pyproject.toml    metadane pakietu i komenda eb = "eb.cli:main"
+README.md
+docs/
+```
+
+Zależności między modułami:
+
+```text
+cli.py  -->  local.py  -->  portage (moduł systemowy)
+   |            ^
+   v            |
+api.py  --------+          (wspólny typ ebuilda)
+   |
+   v
+httpx
+```
+
+- **`local.py`** nie korzysta z sieci.
+- **`api.py`** nie korzysta z Portage, poza wspólnym typem danych.
+- **`httpx`** jest importowany dopiero przy pierwszym zapytaniu, więc `--offline` i `--list-repos` go nie ładują.
+
+## Model danych
+
+**Ebuild**, zarówno z lokalnego drzewa, z bazy zainstalowanych pakietów, jak i z ebuilds.info:
+
+| Pole | Opis |
+|---|---|
+| wersja | z rewizją, np. `2.96.0-r1` |
+| slot | bez subslotu |
+| `KEYWORDS` | pusty napis, gdy brak |
+| repozytorium | nazwa repozytorium albo overlaya |
+| `PROPERTIES` | tylko z Portage; z API zawsze puste |
+
+**Wiersz tabeli** to ebuild razem ze:
+
+- **statusem** dla architektury,
+- **źródłem:** lokalne drzewo, zainstalowana wersja bez ebuilda albo ebuilds.info,
+- **wartością kolumny `INFO`.**
+
+## Przebieg `eb -s PAKIET`
+
+1. **Argumenty:** wymagane jest `-s` albo `--list-repos`. `--all-repos` z `--offline` to błąd.
+2. **Moduł `portage`:** jeśli go nie ma, błąd.
+3. **Zapis pakietu:** musi być nazwą albo atomem `kategoria/nazwa`.
+4. **Architektura:** `ARCH` z Portage albo `--arch`, sprawdzone z `profiles/arch.list`.
+5. **Nazwa na atom:** najpierw lokalnie (`cp_all()` z drzewa i z zainstalowanych pakietów). Pełny atom spoza drzewa przechodzi dalej, jeśli sieć jest dozwolona. Sama nazwa z `--all-repos` jest szukana przez `/search`. Kilka dopasowań daje lista i kod `2`.
+6. **Zainstalowane wersje:** z `vartree`.
+7. **Dostępne ebuildy:** z `porttree`, osobno z każdego repozytorium, każdy ze statusem.
+8. **Zainstalowane wersje bez ebuilda** w swoim repozytorium stają się wierszami `installed (no longer in tree)`.
+9. **ebuilds.info** (bez `--offline`): wersje, których nie ma lokalnie, jako `not synced` albo `not configured`. Szczegóły w [zrodla-danych.md](zrodla-danych.md).
+10. **Brak jakichkolwiek wierszy** to błąd.
+11. **Sortowanie:** live, wersja malejąco, źródło lokalne przed ebuilds.info, repozytorium.
+12. **Wydruk:** nagłówek, `Installed`, tabela, `Latest stable`, `Latest testing`, opcjonalnie `Newer upstream`, podsumowanie.
+
+## Decyzje projektowe
+
+Poniższe punkty doprecyzowują specyfikację albo z niej wynikają. Każdy ma uzasadnienie.
+
+1. **Dostępne wersje przez `cp_list()`, a nie przez `match()`.**
+   `porttree.match(cp)` zwraca tylko wersje widoczne przy bieżących `ACCEPT_KEYWORDS` i maskach. Dla `dev-util/github-cli` zwrócił samo `2.96.0`, choć w drzewie są też `2.98.0`, `2.100.0` i `9999`. `cp_list(cp)` zwraca wszystkie ebuildy. Tę samą wersję z dwóch repozytoriów zwraca dwa razy, a każdy wpis ma własny atrybut `repo`, więc każde repozytorium dostaje osobny wiersz.
+
+2. **Nazwa na atom przez `cp_all()` i dokładne porównanie nazwy, a nie przez `portage.dep_expand`.**
+   `dep_expand("1password")` po cichu zwraca `gui-apps/1password`, choć w drzewie jest też `acct-group/1password`. Własne porównanie pozwala wypisać wszystkie dopasowania. Przeszukiwane są także zainstalowane pakiety (`vartree.cp_all()`), żeby pakiet usunięty ze wszystkich repozytoriów dało się znaleźć po nazwie.
+
+3. **Domyślne zapytanie do API zawsze z `overlay=gentoo`.**
+   Bez parametru `overlay` API wybiera overlay samo. Gdy pakietu nie ma w `gentoo`, zwraca dowolny overlay, który go ma. Ciche porównanie lokalnego `gentoo` z cudzym overlayem dałoby fałszywe `not synced`.
+
+4. **Pomijanie ebuildów `historic` z API.**
+   To wersje usunięte już z repozytorium. Nie da się ich zainstalować, a w tabeli udawałyby wersje „not synced”.
+
+5. **`not synced` tylko dla wersji nie starszych niż najstarsza lokalna wersja z tego repozytorium.**
+   Indeks bywa opóźniony względem lokalnego syncu. Wersja, której lokalnie brak, ale jest starsza od wszystkiego, co lokalnie zostało, to prawie na pewno wersja już usunięta, a nie brakująca. Nowa wersja ze starszej gałęzi (np. poprawka 3.0.x obok 3.5.x) jest nadal wyżej niż najstarsza lokalna, więc zostaje pokazana. Gdy lokalnie nie ma żadnej wersji z tego repozytorium, pokazywane są wszystkie.
+
+6. **Z `--all-repos` `not synced` także dla innych skonfigurowanych overlayów.**
+   Specyfikacja mówi o `not synced` dla `gentoo` w trybie domyślnym i o `not configured` dla `--all-repos`. Skoro `--all-repos` i tak pobiera dane dla wszystkich overlayów z pakietem, overlaye skonfigurowane lokalnie (np. `guru`) są oceniane tak samo jak `gentoo`.
+
+7. **Kanał testing proponuje także nowszą wersję stable.**
+   Zob. [statusy.md](statusy.md#szczegóły).
+
+8. **Status `unsupported` dla zainstalowanej wersji ma własny wariant podsumowania.**
+   Specyfikacja nie przewiduje tej sytuacji, a zdarza się przy odblokowaniu przez `**`.
+
+9. **Status zainstalowanej wersji z aktualnych `KEYWORDS` w drzewie.**
+   Stabilizacja zmienia `KEYWORDS` po instalacji, a zapis w `/var/db/pkg` pozostaje stary.
+
+10. **Porównania bez subslotu.**
+    `0/3` i `0/4` to ten sam slot dla aktualizacji.
+
+11. **Live rozpoznawane także po `x.y.9999`.**
+    Gentoo nadaje ebuildom live gałęzi numery takie jak `3.15.9999` (`dev-lang/python`) czy `3.0.9999` (`dev-libs/openssl`).
+
+12. **Błędy argumentów kończą się kodem `1`.**
+    `argparse` użyłby `2`, zarezerwowanego dla niejednoznacznej nazwy.
+
+13. **Lista niejednoznacznych nazw na stderr.**
+    To nie jest wynik, a skrypt czytający stdout nie powinien jej przetwarzać.
+
+14. **`--all-repos` razem z `--offline` to błąd**, a nie cicha rezygnacja z jednej opcji.
+
+15. **`--arch` sprawdzane z `profiles/arch.list`.**
+    Literówka (`amd46`) dałaby inaczej same `unsupported` bez żadnej wskazówki. Gdy pliku nie da się odczytać, wartość jest przyjmowana bez sprawdzania.
+
+16. **Wyszukiwanie w ebuilds.info najwyżej 4 stronami po 250 wyników.**
+    `/search` jest pełnotekstowe (dla `github-cli` 92 wyniki), a limit API to 60 zapytań na minutę.
+
+17. **Po pierwszym błędzie API koniec zapytań.**
+    Jedno ostrzeżenie zamiast serii timeoutów po 10 sekund każdy.
+
+## Czego `eb` celowo nie robi
+
+- **Nie sprawdza masek:** `package.mask`, profil i licencje nie są uwzględniane, a statusu `masked` nie ma.
+- **Nie uwzględnia `ACCEPT_KEYWORDS`** przy statusie ebuilda.
+- **Nie pokazuje flag USE, zależności ani historii wersji.**
+- **Nie przechowuje odpowiedzi API** między uruchomieniami.
+- **Nie instaluje ani nie aktualizuje pakietów** i nie uruchamia `emerge`.
+- **Nie obsługuje operatorów wersji** w zapisie pakietu (`>=`, `=`).

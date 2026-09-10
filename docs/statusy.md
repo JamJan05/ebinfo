@@ -1,0 +1,121 @@
+# Statusy
+
+`eb` używa dwóch rodzajów statusu:
+
+- **status wersji:** kolumna `STATUS`, osobno dla każdego ebuilda,
+- **podsumowanie:** wiersze `Channel`, `Status` i `Update` na końcu wyniku, dla zainstalowanych wersji.
+
+## Status wersji dla architektury
+
+Status zależy wyłącznie od `KEYWORDS` ebuilda i wybranej architektury (`ARCH` z Portage albo `--arch`). Nigdy nie jest liczony globalnie dla wszystkich architektur.
+
+Reguły są sprawdzane po kolei i wygrywa pierwsza pasująca. Poniżej przykład dla `amd64`:
+
+1. **`live`**, gdy spełniony jest któryś warunek:
+   - ostatni człon wersji składa się z samych dziewiątek, co najmniej czterech: `9999`, `99999999`, `3.15.9999`,
+   - `PROPERTIES` ebuilda zawiera `live`.
+
+   Ebuildy live mają zwykle puste `KEYWORDS`, co nie czyni ich `unsupported`.
+2. **`stable`**: `KEYWORDS` zawiera `amd64`.
+3. **`testing`**: `KEYWORDS` zawiera `~amd64`.
+4. **`unsupported`**: wszystko inne, czyli `KEYWORDS` zawiera `-amd64` albo `-*`, nie ma ani `amd64`, ani `~amd64`, albo jest puste.
+
+| `KEYWORDS` | Wersja | Status dla `amd64` |
+|---|---|---|
+| `amd64 arm64 ~loong ppc64 ~riscv` | 2.96.0 | `stable` |
+| `~amd64 ~arm64 ~loong ~ppc64 ~riscv` | 2.100.0 | `testing` |
+| `-* amd64 ~arm arm64` | 1.137.0 | `stable` (reguła 2 jest przed regułą 4) |
+| `-* arm64` | 1.0 | `unsupported` |
+| `~arm64 ~riscv` | 1.0 | `unsupported` |
+| `-amd64 ~arm64` | 1.0 | `unsupported` |
+| *(puste)* | 9999 | `live` |
+| *(puste)* | 1.0 | `unsupported` |
+
+### Czego status wersji nie uwzględnia
+
+- **`ACCEPT_KEYWORDS` i `package.accept_keywords`:** wersja `~amd64` pozostaje `testing`, nawet jeśli ją odblokowałeś.
+- **`package.mask`, `package.unmask` i maski z profilu:** statusu `masked` nie ma.
+- **Licencje (`ACCEPT_LICENSE`), flagi USE i zależności.**
+
+Status opisuje ebuild, a nie to, czy Portage zgodzi się go zainstalować na tym systemie. Żeby sprawdzić, dlaczego wersja jest zamaskowana, użyj `emerge -p --nodeps =kategoria/nazwa-wersja`.
+
+### Wersje z ebuilds.info
+
+Obowiązują te same reguły. API nie podaje `PROPERTIES`, więc wersję z ebuilds.info `eb` rozpoznaje jako live tylko po numerze wersji.
+
+## Podsumowanie
+
+Dla pakietu, który nie jest zainstalowany:
+
+```text
+Installed: not installed
+...
+Status: not installed
+```
+
+Dla zainstalowanej wersji `eb` wypisuje dokładnie jeden z wariantów poniżej. Warunki są sprawdzane w tej kolejności:
+
+| # | Sytuacja | Wynik |
+|---|---|---|
+| 1 | zainstalowana wersja jest live | `Channel: live`<br>`Status: live ebuild installed` |
+| 2 | zainstalowanej wersji nie ma już w repozytorium, z którego ją zainstalowano | `Status: installed version no longer in tree`<br>+ `Update: X -> Y`, jeśli w tym slocie jest nowsza wersja stable |
+| 3 | zainstalowana wersja ma status `testing`, a w slocie jest nowsza wersja testing lub stable | `Channel: testing`<br>`Status: update available (testing)`<br>`Update: X -> Y` |
+| 4 | zainstalowana wersja ma status `testing` i nie ma nic nowszego | `Channel: testing`<br>`Status: up to date (testing)` |
+| 5 | zainstalowana wersja ma status `stable` i jest starsza niż `Latest stable` w slocie | `Status: update available`<br>`Update: X -> Y` |
+| 6 | zainstalowana wersja ma status `stable` i jest najnowszą stable w slocie | `Status: up to date` |
+| 7 | zainstalowana wersja ma status `unsupported`, np. odblokowana przez `**` | `Channel: unsupported`<br>`Status: update available` + `Update: X -> Y`, gdy w slocie jest nowsza stable lub testing; w przeciwnym razie `Status: up to date` |
+
+### Szczegóły
+
+- **Status zainstalowanej wersji** jest brany z `KEYWORDS` ebuilda, który jest teraz w drzewie, a nie z chwili instalacji. Jeśli zainstalowałeś wersję jako `~amd64`, a potem ją ustabilizowano, `eb` traktuje ją jako `stable`. Tylko w wariancie 2, gdy ebuilda już nie ma, `eb` korzysta z `KEYWORDS` zapisanych w `/var/db/pkg`.
+- **„W drzewie”** oznacza tę samą wersję w tym samym repozytorium, z którego ją zainstalowano. Wersja zainstalowana z overlaya, której overlay już nie ma, jest „no longer in tree”, nawet jeśli taka sama wersja jest w `gentoo`.
+- **Kandydaci do aktualizacji** to wyłącznie ebuildy z lokalnego drzewa, z tego samego slotu co zainstalowana wersja, bez ebuildów live. Wiersze `not synced` i `not configured` nigdy nie są proponowane jako `Update`, bo Portage nie może ich teraz zainstalować.
+- **Wersje** są porównywane przez `portage.versions.vercmp`.
+- **Kanał testing:** dla wersji z `~arch` aktualizacją jest także nowsza wersja **stable**, nie tylko testing. Specyfikacja mówi o „nowszej testing”, ale proponowanie `up to date (testing)`, gdy istnieje nowsza stabilna wersja, byłoby mylące. `Update` wskazuje najnowszą wersję stable lub testing w slocie.
+- **Wariant 7** wykracza poza specyfikację. Dotyczy wersji zainstalowanych mimo braku słowa kluczowego dla architektury.
+- **Zainstalowana wersja nowsza niż `Latest stable`** (możliwe np. przy wariancie 3 lub 7) nie jest traktowana jako aktualizacja wstecz. `eb` nigdy nie proponuje downgrade'u.
+
+### Przykłady
+
+Wersja stable, jest nowsza stable:
+
+```text
+Status: update available
+Update: 2.95.0 -> 2.96.0
+```
+
+Wersja testing, jest nowsza testing:
+
+```text
+Channel: testing
+Status: update available (testing)
+Update: 1.94.117 -> 1.94.121
+```
+
+Wersja usunięta z drzewa:
+
+```text
+Status: installed version no longer in tree
+Update: 2.92.0 -> 2.96.0
+```
+
+## Kilka slotów
+
+Każda zainstalowana wersja, czyli każdy slot, jest oceniana osobno, na tle ebuildów z własnego slotu. Sloty są wypisywane od najnowszej zainstalowanej wersji:
+
+```text
+Slot 3.14:
+  Status: up to date
+Slot 3.13:
+  Channel: testing
+  Status: update available (testing)
+  Update: 3.13.15 -> 3.13.16
+```
+
+Przy jednym zainstalowanym slocie wiersze nie mają nagłówka `Slot` ani wcięcia.
+
+`Latest stable` i `Latest testing` w części nad podsumowaniem są liczone ze wszystkich slotów razem. Czasem wychodzi przez to wynik nieoczywisty. `dev-lang/python` ma wersje free-threading w slotach `3.13t` i `3.14t`, numerowane od `0.` (np. `0.3.14.7`). Jeśli jedynymi wersjami `testing` są właśnie te, wychodzi `Latest testing: 0.3.14.7`, choć `Latest stable` to `3.14.7`. Podsumowanie per slot tego problemu nie ma, bo porównuje tylko wersje z tego samego slotu.
+
+## Sloty i subsloty
+
+`SLOT` zawiera czasem subslot, np. `0/3` dla `dev-libs/openssl`. `eb` porównuje i wyświetla tylko slot główny (`0`). Zmiana subslotu nie tworzy osobnego slotu, tylko wymusza przebudowę zależnych pakietów.

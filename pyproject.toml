@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ebinfo"
+description = "Show which versions of a Gentoo package are available, installed and current"
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["version"]
+# portage is deliberately missing: it is not on PyPI and comes from the system
+# (sys-apps/portage), which is why the install instructions keep the system
+# site-packages visible.
+dependencies = ["httpx>=0.27"]
+
+[project.scripts]
+eb = "eb.cli:main"
+
+[tool.setuptools]
+packages = ["eb"]
+
+[tool.setuptools.dynamic]
+version = { attr = "eb.__version__" }

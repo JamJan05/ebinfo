@@ -1,0 +1,85 @@
+# ebinfo
+
+`eb` to małe narzędzie wiersza poleceń dla Gentoo Linux. Dla podanego pakietu pokazuje w jednym miejscu:
+
+- wszystkie dostępne wersje ebuildów ze wszystkich skonfigurowanych repozytoriów,
+- status każdej wersji dla twojej architektury: `stable`, `testing`, `live` albo `unsupported`,
+- zainstalowane wersje i repozytorium, z którego pochodzą,
+- najnowszą wersję stable i testing,
+- podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować.
+
+Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty programu są po angielsku.
+
+## Przykład
+
+```text
+$ eb -s github-cli
+
+dev-util/github-cli
+Architecture: amd64
+
+Installed: 2.96.0 (gentoo)
+
+VERSION     SLOT   STATUS       REPOSITORY   INFO
+9999        0      live         gentoo
+2.100.0     0      testing      gentoo
+2.98.0      0      testing      gentoo
+2.96.0      0      stable       gentoo       installed
+
+Latest stable:  2.96.0
+Latest testing: 2.100.0
+
+Status: up to date
+```
+
+## Użycie
+
+```bash
+eb -s github-cli                   # sama nazwa pakietu
+eb -s dev-util/github-cli          # pełny atom
+eb --search github-cli             # to samo co -s
+eb -s github-cli --arch arm64      # statusy dla innej architektury
+eb -s github-cli --all-repos       # także overlaye, których nie masz skonfigurowanych
+eb -s github-cli --offline         # bez sieci, tylko lokalne drzewo Portage
+eb --list-repos                    # repozytoria widoczne dla Portage
+```
+
+Kody wyjścia: `0` sukces, `1` błąd, `2` niejednoznaczna nazwa pakietu.
+
+## Skąd są dane
+
+Głównym źródłem jest lokalne drzewo Portage, czyli wszystkie repozytoria z `/etc/portage/repos.conf`: `gentoo`, overlaye dodane przez `eselect repository` i twoje lokalne overlaye. Dane są tak aktualne jak ostatni `emerge --sync`.
+
+Uzupełniającym źródłem jest API [ebuilds.info](https://ebuilds.info/). Pokazuje wersje, które pojawiły się w repozytorium po twoim ostatnim syncu (`not synced`), a z `--all-repos` także wersje z overlayów, których nie masz skonfigurowanych (`not configured`). Takie wersje nigdy nie wpływają na `Latest stable`, `Latest testing` ani na status aktualizacji. Opcja `--offline` wyłącza sieć całkowicie.
+
+## Instalacja
+
+Wymagania: Gentoo z `sys-apps/portage`, Python 3.11+ i `httpx`.
+
+Na Gentoo zwykłe `pip install .` kończy się błędem `externally-managed-environment` (PEP 668). Moduł `portage` nie jest na PyPI i istnieje tylko w systemowym site-packages, więc środowisko, w którym działa `eb`, musi widzieć pakiety systemowe:
+
+```bash
+# zalecane: własny venv z dostępem do pakietów systemowych
+python3 -m venv --system-site-packages ~/.venvs/eb
+~/.venvs/eb/bin/pip install .
+ln -s ~/.venvs/eb/bin/eb ~/.local/bin/eb
+
+# albo pipx
+pipx install --system-site-packages .
+
+# albo świadomie, z pominięciem ochrony PEP 668
+pip install --user --break-system-packages .
+```
+
+Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/instalacja.md](docs/instalacja.md).
+
+## Dokumentacja
+
+| Dokument | Zawartość |
+|---|---|
+| [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
+| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, kolory, przykłady |
+| [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
+| [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
+| [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |
+| [docs/architektura.md](docs/architektura.md) | budowa programu i decyzje projektowe |
