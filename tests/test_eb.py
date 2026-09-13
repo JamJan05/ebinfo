@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from eb import cli, local
-from eb.local import Ebuild
+from eb.local import Ebuild, UseFlag, UseReport
 
 
 def ebuild(version, keywords="amd64", repo="gentoo", slot="0", properties=""):
@@ -297,6 +297,150 @@ class Render(unittest.TestCase):
         self.assertEqual(out, "NAME          PATH\ngentoo        /var/db/repos/gentoo\noverlay-nuda  /x\n")
 
 
+class UseFlags(unittest.TestCase):
+    """The USE section of -u, with local.use_flags replaced by a ready report."""
+
+    def flag(self, name, enabled, fixed=False, installed=None, description="", group=""):
+        return UseFlag(name, enabled, fixed, installed, description, group)
+
+    def section(self, report, width=None):
+        return cli.use_section(report, cli.Style(io.StringIO()), width)
+
+    def test_layout(self):
+        report = UseReport(
+            ebuild("3.14.7", slot="3.14"),
+            False,
+            (
+                self.flag("tk", False, installed=False, description="Add support for Tk GUI toolkit"),
+                self.flag("ssl", True, installed=True, description="Add support for SSL/TLS connections"),
+                self.flag("jit", False, fixed=True, installed=False, description="Enable experimental JIT"),
+                self.flag("gdbm", True, installed=False, description="Add support for sys-libs/gdbm"),
+                self.flag("llvm_slot_19", True, installed=True, description="Use LLVM 19.", group="LLVM_SLOT"),
+                self.flag("llvm_slot_18", False, installed=True, group="LLVM_SLOT"),
+                self.flag("abi_x86_64", True, fixed=True, installed=True, description="64-bit", group="ABI_X86"),
+            ),
+        )
+        self.assertEqual(
+            self.section(report),
+            [
+                "USE flags of 3.14.7 (gentoo):",
+                "",
+                "    + gdbm*  Add support for sys-libs/gdbm",
+                "    + ssl    Add support for SSL/TLS connections",
+                "  (-) jit    Enable experimental JIT",
+                "    - tk     Add support for Tk GUI toolkit",
+                "",
+                "  ABI_X86",
+                "  (+) 64     64-bit",
+                "",
+                "  LLVM_SLOT",
+                "    + 19     Use LLVM 19.",
+                "    - 18*",
+                "",
+                "  + enabled   - disabled   (+) forced   (-) masked   * differs from the installed build",
+            ],
+        )
+
+    def test_legend_lists_only_what_appears(self):
+        report = UseReport(ebuild("1.0"), False, (self.flag("doc", True), self.flag("test", False)))
+        self.assertEqual(self.section(report)[-1], "  + enabled   - disabled")
+        # Not installed: nothing to differ from, so no star anywhere.
+        self.assertNotIn("*", "".join(self.section(report)))
+
+    def test_wrapping(self):
+        text = "Enable Adaptive Multi-Rate Audio support via media-libs/opencore-amr and more words"
+        report = UseReport(ebuild("1.0"), False, (self.flag("amr", False, description=text),))
+        lines = self.section(report, width=50)
+        self.assertEqual(
+            lines[2:5],
+            [
+                "  - amr  Enable Adaptive Multi-Rate Audio support",
+                "         via media-libs/opencore-amr and more",
+                "         words",
+            ],
+        )
+        # Too narrow to wrap sensibly: every description stays on one line.
+        self.assertEqual(self.section(report, width=20)[2], "  - amr  " + text)
+
+    def test_no_flags(self):
+        self.assertEqual(self.section(UseReport(ebuild("1.0"), False, ())), ["USE flags:      none for 1.0 (gentoo)"])
+        gone = UseReport(ebuild("1.0", repo="guru"), True, ())
+        self.assertEqual(self.section(gone), ["USE flags:      none for 1.0 (guru, installed, no longer in tree)"])
+        self.assertEqual(self.section(None), ["USE flags:      no ebuild in the local tree and not installed"])
+
+    def test_colours(self):
+        stream = io.StringIO()
+        stream.isatty = lambda: True
+        report = UseReport(ebuild("1.0"), False, (self.flag("doc", True), self.flag("test", False)))
+        with mock.patch.dict("os.environ", {"NO_COLOR": ""}):
+            lines = cli.use_section(report, cli.Style(stream))
+        self.assertEqual(lines[2], "  \033[31m+ doc\033[0m")
+        self.assertEqual(lines[3], "  \033[94m- test\033[0m")
+
+    def test_end_to_end(self):
+        report = UseReport(ebuild("2.96.0"), False, (self.flag("doc", True, description="Add extra documentation"),))
+        code, out, err = run(
+            ["github-cli", "--offline", "-u"],
+            resolve=lambda q: ["dev-util/github-cli"],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [ebuild("2.96.0")],
+            available=lambda cp: [ebuild("2.96.0")],
+            use_flags=lambda cp: report,
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(
+            out.endswith(
+                "Status:         up to date\n"
+                "\n"
+                "USE flags of 2.96.0 (gentoo):\n"
+                "\n"
+                "  + doc  Add extra documentation\n"
+                "\n"
+                "  + enabled\n"
+            ),
+            out,
+        )
+
+    def test_without_u_nothing_is_read(self):
+        with mock.patch.object(local, "use_flags", side_effect=AssertionError("must not be called")):
+            code, out, _ = run(
+                ["github-cli", "--offline"],
+                resolve=lambda q: ["dev-util/github-cli"],
+                detect_arch=lambda: "amd64",
+                installed=lambda cp: [],
+                available=lambda cp: [ebuild("2.96.0")],
+            )
+        self.assertEqual(code, 0)
+        self.assertNotIn("USE", out)
+
+    def test_expand_group(self):
+        groups = ["PYTHON_TARGETS", "PYTHON_SINGLE_TARGET", "ABI_X86", "LLVM_SLOT"]
+        self.assertEqual(local.expand_group("python_targets_python3_14", groups), "PYTHON_TARGETS")
+        self.assertEqual(local.expand_group("python_single_target_python3_14", groups), "PYTHON_SINGLE_TARGET")
+        self.assertEqual(local.expand_group("abi_x86_64", groups), "ABI_X86")
+        self.assertEqual(local.expand_group("doc", groups), "")
+        self.assertEqual(local.expand_group("abi_x86", groups), "")
+
+    def test_parse_desc(self):
+        lines = [
+            "# Copyright 1999-2026 Gentoo Authors",
+            "",
+            "doc - Add extra documentation (API, Javadoc, etc)",
+            "python3_14 - Build with Python 3.14",
+            "dev-lang/python:tk - Add support for Tk GUI toolkit",
+            "garbage line without separator",
+        ]
+        self.assertEqual(
+            local.parse_desc(lines),
+            {
+                "doc": "Add extra documentation (API, Javadoc, etc)",
+                "python3_14": "Build with Python 3.14",
+                "dev-lang/python:tk": "Add support for Tk GUI toolkit",
+            },
+        )
+        self.assertEqual(local.read_desc("/nonexistent/use.desc"), {})
+
+
 class Arguments(unittest.TestCase):
     def parse(self, argv):
         with redirect_stderr(io.StringIO()) as err:
@@ -310,11 +454,17 @@ class Arguments(unittest.TestCase):
         self.assertEqual(self.parse(["-s", "foo"])[0].package, "foo")
         self.assertEqual(self.parse(["--search", "foo", "--arch", "arm64"])[0].arch, "arm64")
 
+    def test_use(self):
+        self.assertFalse(self.parse(["foo"])[0].use)
+        self.assertTrue(self.parse(["foo", "-u"])[0].use)
+        self.assertTrue(self.parse(["--use", "foo", "--offline"])[0].use)
+
     def test_errors_exit_1(self):
         for argv, text in [
             ([], "a package is required"),
             (["a", "-s", "b"], "given twice"),
             (["--list-repos", "a"], "takes no package"),
+            (["--list-repos", "-u"], "takes no package"),
             (["a", "--offline", "--all-repos"], "cannot be combined"),
             (["--bogus"], "unrecognized"),
         ]:

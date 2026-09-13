@@ -3,7 +3,9 @@
 import argparse
 import os
 import re
+import shutil
 import sys
+import textwrap
 from dataclasses import dataclass
 
 from eb import __version__, api, local
@@ -24,11 +26,16 @@ MARK = "* "  # gutter in front of an installed row; other rows get blanks
 LABEL_WIDTH = 16  # "Latest testing:" and its neighbours line up in one column
 
 STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "unsupported": "dim"}
+USE_COLORS = {True: "red", False: "blue"}  # enabled, disabled: the colours emerge uses
+USE_INDENT = "  "
+USE_SIGNS = {(True, False): "+", (False, False): "-", (True, True): "(+)", (False, True): "(-)"}
+USE_LEGEND = {"+": "+ enabled", "-": "- disabled", "(+)": "(+) forced", "(-)": "(-) masked", "*": "* differs from the installed build"}
 
 EXAMPLES = """\
 examples:
   eb github-cli                a package name; several matches list their atoms
   eb dev-util/github-cli       a full category/name
+  eb github-cli -u             also the USE flags, as emerge would build it now
   eb github-cli --arch arm64   judge KEYWORDS for another architecture
   eb github-cli --all-repos    also overlays not configured here (via ebuilds.info)
   eb github-cli --offline      the local Portage tree only, no network
@@ -44,7 +51,7 @@ class Style:
 
     CODES = {
         "bold": "1", "dim": "2", "red": "31", "green": "32", "yellow": "33",
-        "magenta": "35", "cyan": "36",
+        "magenta": "35", "cyan": "36", "blue": "94",  # bright blue: 34 is unreadable on dark terminals
     }
 
     def __init__(self, stream):
@@ -132,6 +139,9 @@ def parse_args(argv):
         "-s", "--search", dest="search", metavar="PACKAGE", help="the same as a bare PACKAGE"
     )
     parser.add_argument(
+        "-u", "--use", action="store_true", help="also show the USE flags, as emerge would build it now"
+    )
+    parser.add_argument(
         "--list-repos", action="store_true", help="list the repositories Portage has configured"
     )
     parser.add_argument(
@@ -151,8 +161,8 @@ def parse_args(argv):
     if args.package and args.search:
         parser.error("the package was given twice")
     args.package = args.package or args.search
-    if args.list_repos and args.package:
-        parser.error("--list-repos takes no package")
+    if args.list_repos and (args.package or args.use):
+        parser.error("--list-repos takes no package or -u")
     if not args.list_repos and not args.package:
         parser.error("a package is required (or --list-repos)")
     if args.offline and args.all_repos:
@@ -198,13 +208,13 @@ def search(args):
 
     remote = None if args.offline else Remote()
     try:
-        return report(query, arch, args.all_repos, remote)
+        return report(query, arch, args.all_repos, remote, args.use)
     finally:
         if remote is not None:
             remote.close()
 
 
-def report(query, arch, all_repos, remote):
+def report(query, arch, all_repos, remote, use=False):
     matches = local.resolve(query)
     if not matches and remote is not None:
         if "/" in query:
@@ -232,7 +242,7 @@ def report(query, arch, all_repos, remote):
             error(f"package '{query}' was not found")
         return EXIT_ERROR
 
-    render(cp, arch, installed, rows)
+    render(cp, arch, installed, rows, local.use_flags(cp) if use else None)
     return EXIT_OK
 
 
@@ -322,12 +332,16 @@ def newer(a, b):
     return a is not None and local.vercmp(a, b) > 0
 
 
-def render(cp, arch, installed, rows):
+def render(cp, arch, installed, rows, use=None):
     style = Style(sys.stdout)
     out = ["", f"{style(cp, 'bold')} ({arch})", ""]
     out += table(rows, style)
     out.append("")
     out += summary(installed, rows, style)
+    if use is not None:
+        # Wrapped to the terminal; a pipe or file gets every description whole.
+        width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+        out += [""] + use_section(use, style, width)
     print("\n".join(out))
 
 
@@ -441,3 +455,47 @@ def assess(ebuild, rows):
     if newer(target, ebuild.version):
         return lines + [("Status", f"update available{channel}"), ("Update", f"{ebuild.version} -> {target}")]
     return lines + [("Status", f"up to date{channel}")]
+
+
+def use_section(report, style, width=None):
+    """The USE flags below the summary: plain flags first, then every USE_EXPAND
+    group under its own heading. Enabled flags come before disabled ones, each
+    with its description wrapped to WIDTH columns (None: never wrapped)."""
+    if report is None:
+        return [field("USE flags", "no ebuild in the local tree and not installed")]
+
+    ebuild = report.ebuild
+    what = f"{ebuild.version} ({ebuild.repo}{', installed, no longer in tree' if report.installed_only else ''})"
+    if not report.flags:
+        return [field("USE flags", f"none for {what}")]
+
+    flags = sorted(report.flags, key=lambda f: (f.group, not f.enabled, f.value))
+    signs = {f.name: USE_SIGNS[f.enabled, f.fixed] for f in flags}
+    # As in emerge: a star on a flag the installed build was made without (or with).
+    names = {f.name: f.value + ("*" if f.installed not in (None, f.enabled) else "") for f in flags}
+    sign_width = max(len(s) for s in signs.values())
+    name_width = max(len(n) for n in names.values())
+    column = len(USE_INDENT) + sign_width + 1 + name_width + GAP
+
+    def lines(flag):
+        sign, name = signs[flag.name], names[flag.name]
+        head = USE_INDENT + style(f"{sign:>{sign_width}} {name}", USE_COLORS[flag.enabled])
+        if not flag.description:
+            return [head]
+        text = [flag.description]
+        if width is not None and width > column + 20:
+            text = textwrap.wrap(flag.description, width - column, break_on_hyphens=False)
+        pad = " " * (name_width - len(name) + GAP)
+        return [head + pad + text[0]] + [" " * column + more for more in text[1:]]
+
+    out = [f"{style('USE flags', 'bold')} of {what}:"]
+    group = None
+    for flag in flags:
+        if flag.group != group:
+            group = flag.group
+            out += ["", USE_INDENT + style(group, "bold")] if group else [""]
+        out += lines(flag)
+
+    used = set(signs.values()) | ({"*"} if any(n.endswith("*") for n in names.values()) else set())
+    out += ["", USE_INDENT + "   ".join(text for key, text in USE_LEGEND.items() if key in used)]
+    return out

@@ -2,6 +2,7 @@
 carry and what is installed from them. Nothing in here touches the network."""
 
 import functools
+import os
 import re
 from dataclasses import dataclass
 
@@ -23,6 +24,28 @@ class Ebuild:
     keywords: str
     repo: str
     properties: str = ""
+
+
+@dataclass(frozen=True)
+class UseFlag:
+    name: str  # the whole flag, e.g. python_targets_python3_14
+    enabled: bool
+    fixed: bool = False  # forced on or masked off by the profile: not the user's choice
+    installed: bool | None = None  # its state in the installed build of this slot; None without one
+    description: str = ""
+    group: str = ""  # the USE_EXPAND variable, e.g. PYTHON_TARGETS; "" for a plain flag
+
+    @property
+    def value(self):
+        """The flag without its USE_EXPAND prefix: python3_14 of python_targets_python3_14."""
+        return self.name[len(self.group) + 1:] if self.group else self.name
+
+
+@dataclass(frozen=True)
+class UseReport:
+    ebuild: Ebuild
+    installed_only: bool  # no ebuild left in the tree: the flags are those of the installed build
+    flags: tuple
 
 
 def main_slot(slot):
@@ -134,3 +157,147 @@ def keyword_status(ebuild, arch):
     if f"~{arch}" in keywords:
         return "testing"
     return "unsupported"
+
+
+def use_flags(cp):
+    """The USE flags of CP as Portage would build it now: of the ebuild emerge
+    would pick, or of the newest one when none is visible, each judged under
+    the current profile, make.conf and package.use. Without any ebuild left in
+    the tree the flags recorded for the newest installed build are reported.
+    None when CP is neither in the tree nor installed."""
+    port, var = _porttree(), _vartree()
+    cpv = port.xmatch("bestmatch-visible", cp) or (port.cp_list(cp) or [None])[-1]
+    if cpv:
+        keywords, slot, properties, iuse = port.aux_get(
+            cpv, ["KEYWORDS", "SLOT", "PROPERTIES", "IUSE"], myrepo=cpv.repo
+        )
+        settings = portage.config(clone=portage.settings)
+        settings.setcpv(cpv, mydb=port)
+        enabled = set(settings["PORTAGE_USE"].split())
+        fixed = set(settings.useforce) | set(settings.usemask)
+        ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, cpv.repo, properties)
+        directory = os.path.dirname(port.findname(cpv, myrepo=cpv.repo) or "")
+        installed_only = False
+    else:
+        merged = var.match(cp)
+        if not merged:
+            return None
+        cpv = merged[-1]
+        repo, keywords, slot, properties, iuse, use = var.aux_get(
+            cpv, ["repository", "KEYWORDS", "SLOT", "PROPERTIES", "IUSE", "USE"]
+        )
+        enabled, fixed = set(use.split()), set()
+        ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, repo or "unknown", properties)
+        directory = ""
+        installed_only = True
+
+    # IUSE marks defaults with + and -; the effective state comes from Portage.
+    names = sorted({flag.lstrip("+-") for flag in iuse.split()})
+    groups = use_expand()
+    hidden = set(portage.settings.get("USE_EXPAND_HIDDEN", "").split())
+    previous = None if installed_only else installed_use(cp, ebuild.slot)
+    describe = describer(directory)
+
+    flags = []
+    for name in names:
+        group = expand_group(name, groups)
+        if group in hidden:  # KERNEL, ELIBC, ...: fixed by the profile and noise to a reader
+            continue
+        flags.append(
+            UseFlag(
+                name,
+                name in enabled,
+                name in fixed,
+                None if previous is None else name in previous,
+                describe(name, group),
+                group,
+            )
+        )
+    return UseReport(ebuild, installed_only, tuple(flags))
+
+
+def installed_use(cp, slot):
+    """The USE flags the installed build of CP in SLOT was made with, or None."""
+    var = _vartree()
+    for cpv in var.match(cp):
+        use, iuse, merged_slot = var.aux_get(cpv, ["USE", "IUSE", "SLOT"])
+        if main_slot(merged_slot) == slot:
+            return set(use.split()) & {flag.lstrip("+-") for flag in iuse.split()}
+    return None
+
+
+def use_expand():
+    return portage.settings.get("USE_EXPAND", "").split()
+
+
+def expand_group(name, groups):
+    """The USE_EXPAND variable NAME belongs to, longest prefix first, or ""."""
+    matching = [g for g in groups if name.startswith(g.lower() + "_")]
+    return max(matching, key=len, default="")
+
+
+def describer(directory):
+    """A function giving a flag's description: from the package's metadata.xml,
+    else from profiles/desc/GROUP.desc or profiles/use.desc of any repository."""
+    local = package_descriptions(directory) if directory else {}
+    repos = [path for _, path in repositories()]
+    cache = {}
+
+    def profile(relpath):
+        if relpath not in cache:
+            found = {}
+            for path in repos:
+                for key, text in read_desc(f"{path}/profiles/{relpath}").items():
+                    found.setdefault(key, text)
+            cache[relpath] = found
+        return cache[relpath]
+
+    def describe(name, group):
+        if name in local:
+            return local[name]
+        if group:
+            return profile(f"desc/{group.lower()}.desc").get(name[len(group) + 1:], "")
+        return profile("use.desc").get(name, "")
+
+    return describe
+
+
+def package_descriptions(directory):
+    """flag -> description from DIRECTORY/metadata.xml; empty when unreadable."""
+    try:
+        from portage.xml.metadata import MetaDataXML
+
+        entries = MetaDataXML(os.path.join(directory, "metadata.xml"), None).use()
+    except Exception:  # missing, malformed, or an old Portage without the module
+        return {}
+    found = {}
+    for entry in entries:
+        text = " ".join((entry.description or "").split())
+        # An unrestricted description is the general one; a restricted one
+        # applies to some versions only and serves when there is nothing else.
+        if not entry.restrict:
+            found[entry.name] = text
+        else:
+            found.setdefault(entry.name, text)
+    return found
+
+
+def read_desc(path):
+    """key -> description from a Gentoo 'key - description' file; empty when unreadable."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return parse_desc(fh)
+    except OSError:
+        return {}
+
+
+def parse_desc(lines):
+    found = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, text = line.partition(" - ")
+        if sep:
+            found[key.strip()] = text.strip()
+    return found

@@ -64,6 +64,17 @@ for cpv in porttree.cp_list("dev-util/github-cli"):
 - **Repozytoria:** `porttree.repositories` daje obiekty z polami `name` i `location`. Z nich korzysta `eb --list-repos`.
 - **Architektury:** lista znanych architektur do sprawdzania `--arch` to plik `profiles/arch.list` w repozytorium `gentoo` (ścieżka z `porttree.getRepositoryPath("gentoo")`).
 
+### Flagi USE (`-u`)
+
+- **Ebuild:** `porttree.xmatch("bestmatch-visible", atom)`, czyli ten, który wybrałby `emerge`. Gdy nic nie jest widoczne, ostatni z `cp_list()`. Gdy drzewo nie ma żadnego ebuilda, ostatni z `vartree.match(atom)`.
+- **Lista flag:** `IUSE` z `aux_get()`, bez przedrostków `+` i `-` (to tylko domyślne wartości ebuilda).
+- **Stan:** kopia konfiguracji `portage.config(clone=portage.settings)` po `setcpv(cpv, mydb=porttree)`; `PORTAGE_USE` to flagi włączone, a `useforce` i `usemask` to flagi wymuszone i zamaskowane dla tego ebuilda. Dla wersji zainstalowanej bez ebuilda stan pochodzi z `USE` zapisanego w `/var/db/pkg`.
+- **Porównanie z instalacją:** `USE` i `IUSE` zainstalowanej wersji z tego samego slotu (`vartree.aux_get()`).
+- **Grupy:** `USE_EXPAND` i `USE_EXPAND_HIDDEN` z `portage.settings`; flaga należy do grupy o najdłuższym pasującym przedrostku.
+- **Opisy:** `portage.xml.metadata.MetaDataXML` dla `metadata.xml` z katalogu ebuilda (`porttree.findname()`), a potem pliki `profiles/desc/GRUPA.desc` i `profiles/use.desc` z każdego repozytorium, w formacie `klucz - opis`.
+
+ebuilds.info ma własne endpointy flag USE (tabela niżej), ale `eb` z nich nie korzysta: stan flagi zależy od lokalnej konfiguracji, którą zna tylko Portage.
+
 ## ebuilds.info
 
 [ebuilds.info](https://ebuilds.info/) to indeks ebuildów z repozytorium `gentoo` i kilkuset overlayów. Na 2026-09-10 lista `/api/v1/overlays` liczyła 457 pozycji. API nie wymaga uwierzytelniania.

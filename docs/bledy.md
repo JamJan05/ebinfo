@@ -13,7 +13,7 @@
 
 ## Strumienie
 
-- **stdout:** wynik (nagłówek, tabela, podsumowanie, `--list-repos`, `--version`, `--help`).
+- **stdout:** wynik (nagłówek, tabela, podsumowanie, sekcja `USE flags`, `--list-repos`, `--version`, `--help`).
 - **stderr:** komunikaty `error:` i `warning:`, lista niejednoznacznych nazw oraz skrót składni przy złych argumentach.
 
 ## Komunikaty
@@ -30,7 +30,7 @@ Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` al
 | `error: --all-repos needs ebuilds.info and cannot be combined with --offline` | podano jednocześnie `--all-repos` i `--offline` | `1` |
 | `error: a package is required (or --list-repos)` | nie podano ani pakietu, ani `--list-repos` (poprzedzone skrótem składni) | `1` |
 | `error: the package was given twice` | pakiet podano i pozycyjnie, i przez `-s` | `1` |
-| `error: --list-repos takes no package` | `--list-repos` razem z nazwą pakietu | `1` |
+| `error: --list-repos takes no package or -u` | `--list-repos` razem z nazwą pakietu albo z `-u` | `1` |
 | `warning: ebuilds.info unavailable, showing local Portage tree only` | problem z ebuilds.info (szczegóły niżej); program działa dalej | — |
 | `Multiple packages found:` + lista | sama nazwa pasuje do kilku pakietów | `2` |
 

@@ -6,7 +6,8 @@
 - status każdej wersji dla twojej architektury: `stable`, `testing`, `live` albo `unsupported`,
 - zainstalowane wersje i repozytorium, z którego pochodzą,
 - najnowszą wersję stable i testing,
-- podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować.
+- podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować,
+- z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji.
 
 Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty programu są po angielsku.
 
@@ -31,12 +32,36 @@ Status:         up to date
 
 W terminalu statusy, zainstalowane wersje (`*`) i podsumowanie są dodatkowo kolorowane.
 
+### Flagi USE
+
+```text
+$ eb dev-lang/python -u --offline
+...
+USE flags of 3.14.7 (gentoo):
+
+    + ensurepip         Install the ensurepip module that uses bundled wheels to
+                        bootstrap pip and setuptools
+    + gdbm              Add support for sys-libs/gdbm (GNU database libraries)
+    + ssl               Add support for SSL/TLS connections
+    - bluetooth         Build Bluetooth protocol support in socket module
+  (-) jit               Enable experimental Just-In-Time compilation support.
+    - tk*               Add support for Tk GUI toolkit
+
+  LLVM_SLOT
+    + 19                Use LLVM 19.
+
+  + enabled   - disabled   (-) masked   * differs from the installed build
+```
+
+Włączone flagi są czerwone, wyłączone niebieskie, tak jak w `emerge -pv`. `(+)` i `(-)` to flagi wymuszone albo zamaskowane przez profil, a `*` oznacza flagę ustawioną inaczej niż w zainstalowanej wersji. Opisy pochodzą z `metadata.xml` pakietu i z `profiles/` repozytoriów.
+
 ## Użycie
 
 ```bash
 eb github-cli                      # sama nazwa pakietu
 eb dev-util/github-cli             # pełny atom
 eb -s github-cli                   # to samo; -s/--search zostało dla zgodności
+eb github-cli -u                   # także flagi USE
 eb github-cli --arch arm64         # statusy dla innej architektury
 eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
 eb github-cli --offline            # bez sieci, tylko lokalne drzewo Portage
@@ -77,7 +102,7 @@ Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/i
 | Dokument | Zawartość |
 |---|---|
 | [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
-| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, kolory, przykłady |
+| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, flagi USE, kolory, przykłady |
 | [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
 | [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
 | [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |

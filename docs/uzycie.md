@@ -3,7 +3,7 @@
 ## Składnia
 
 ```text
-eb PAKIET [--arch ARCH] [--all-repos | --offline]
+eb PAKIET [-u] [--arch ARCH] [--all-repos | --offline]
 eb --list-repos
 eb --version
 eb --help
@@ -15,6 +15,7 @@ eb --help
 |---|---|
 | `PAKIET` | pakiet do sprawdzenia: sama nazwa (`github-cli`) albo pełny atom (`dev-util/github-cli`) |
 | `-s PAKIET`, `--search PAKIET` | to samo co `PAKIET`; zostało dla zgodności ze starszym wywołaniem `eb -s PAKIET` |
+| `-u`, `--use` | pod podsumowaniem pokazuje też flagi USE pakietu, zob. [Flagi USE](#flagi-use) |
 | `--arch ARCH` | architektura, dla której oceniane są `KEYWORDS`; domyślnie `ARCH` z Portage (`portage.settings["ARCH"]`) |
 | `--all-repos` | pokazuje także wersje z overlayów znanych ebuilds.info, których nie masz skonfigurowanych |
 | `--offline` | nie używa sieci; tylko lokalne drzewo Portage |
@@ -24,7 +25,7 @@ eb --help
 
 Zasady łączenia opcji:
 
-- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. Podanie pakietu i pozycyjnie, i przez `-s` też jest błędem.
+- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. Podanie pakietu i pozycyjnie, i przez `-s` też jest błędem. `--list-repos` z `-u` też jest błędem.
 - **`--all-repos` z `--offline`:** to błąd, bo `--all-repos` potrzebuje ebuilds.info.
 - **`--arch`:** przyjmuje nazwy z `profiles/arch.list` repozytorium `gentoo`, np. `amd64`, `arm64`, `riscv`. Nieznana nazwa kończy się błędem.
 
@@ -143,6 +144,75 @@ Status:         update available (testing)
 Update:         1.94.117 -> 1.94.121
 ```
 
+## Flagi USE
+
+Z `-u` pod podsumowaniem pojawia się jeszcze jedna sekcja:
+
+```text
+$ eb dev-lang/python -u --offline
+...
+Status:         up to date
+
+USE flags of 3.14.7 (gentoo):                <- ebuild, który emerge wybrałby teraz
+
+    + ensurepip         Install the ensurepip module that uses bundled wheels to
+                        bootstrap pip and setuptools
+    + gdbm              Add support for sys-libs/gdbm (GNU database libraries)
+    + ssl               Add support for SSL/TLS connections
+    - bluetooth         Build Bluetooth protocol support in socket module
+  (-) jit               Enable experimental Just-In-Time compilation support.
+    - tk*               Add support for Tk GUI toolkit
+
+  LLVM_SLOT                                  <- grupa USE_EXPAND
+    + 19                Use LLVM 19.
+
+  + enabled   - disabled   (-) masked   * differs from the installed build
+```
+
+### Której wersji dotyczą flagi
+
+Tej, którą `emerge` zainstalowałby teraz (`bestmatch-visible` z Portage, czyli z uwzględnieniem `ACCEPT_KEYWORDS` i masek). Gdy żadna wersja nie jest widoczna, brana jest najnowsza z drzewa. Gdy pakietu nie ma już w żadnym repozytorium, ale jest zainstalowany, pokazywane są flagi zapisane przy instalacji (`installed, no longer in tree`). Nagłówek sekcji zawsze mówi, o którą wersję chodzi.
+
+Stan każdej flagi jest taki, jaki wynika z bieżącej konfiguracji: profilu, `make.conf`, `package.use` i zmiennej `USE` ze środowiska. Jest to więc to samo, co pokazałoby `emerge -pv`.
+
+### Oznaczenia
+
+| Zapis | Znaczenie |
+|---|---|
+| `+ flaga` | włączona |
+| `- flaga` | wyłączona |
+| `(+) flaga` | włączona na stałe przez profil (`use.force`); nie da się jej wyłączyć |
+| `(-) flaga` | zamaskowana przez profil (`use.mask`); nie da się jej włączyć |
+| `flaga*` | stan inny niż w zainstalowanej wersji z tego samego slotu; pakiet wymaga przebudowy, żeby to uwzględnić |
+
+Legenda na końcu sekcji wymienia tylko te oznaczenia, które wystąpiły. Gdy pakiet nie jest zainstalowany, gwiazdki nie ma nigdy.
+
+### Kolejność i grupy
+
+Najpierw zwykłe flagi: włączone, potem wyłączone, w obu grupach alfabetycznie. Dalej każda grupa `USE_EXPAND` (`PYTHON_TARGETS`, `LLVM_SLOT`, `ABI_X86`, `VIDEO_CARDS`...) pod własnym nagłówkiem, z wartościami bez przedrostka: `python_targets_python3_14` to `python3_14` w grupie `PYTHON_TARGETS`. Grupy z `USE_EXPAND_HIDDEN` (`KERNEL`, `ELIBC`, `ABI_MIPS`...) są pomijane, tak jak w `emerge`.
+
+### Opisy
+
+Opis flagi pochodzi kolejno z:
+
+1. `metadata.xml` pakietu (opis lokalny, specyficzny dla pakietu),
+2. `profiles/desc/GRUPA.desc` dla flag `USE_EXPAND`,
+3. `profiles/use.desc` (opis globalny).
+
+Pliki z `profiles/` są czytane ze wszystkich skonfigurowanych repozytoriów, w kolejności Portage. Flaga bez żadnego opisu ma puste pole. W terminalu opisy są zawijane do szerokości okna; po przekierowaniu do pliku lub potoku każdy opis jest w jednej linii.
+
+### Pakiet bez flag albo bez ebuilda
+
+```text
+USE flags:      none for 2.96.0 (gentoo)
+```
+
+```text
+USE flags:      no ebuild in the local tree and not installed
+```
+
+Drugi przypadek to pakiet znany tylko z ebuilds.info (`not synced`, `not configured`): Portage nie ma jego ebuilda, więc nie może policzyć flag.
+
 ## Kolory
 
 `eb` koloruje wynik tylko wtedy, gdy standardowe wyjście jest terminalem, a zmienna `NO_COLOR` nie jest ustawiona albo jest pusta. Po przekierowaniu do pliku lub potoku wynik jest zwykłym tekstem.
@@ -157,6 +227,9 @@ Update:         1.94.117 -> 1.94.121
 | nagłówek tabeli | pogrubiony |
 | `Status: up to date…` | zielony |
 | `Status: update available…` | żółty |
+| flaga USE włączona (`-u`) | czerwony |
+| flaga USE wyłączona (`-u`) | jasnoniebieski |
+| nagłówek `USE flags` i nazwy grup `USE_EXPAND` | pogrubione |
 | `error:` | czerwony |
 | `warning:` | żółty |
 | atom w nagłówku | pogrubiony |
@@ -331,7 +404,7 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 
 ## W skryptach
 
-- **Wynik** (tabela, `--list-repos`) trafia na stdout.
+- **Wynik** (tabela, sekcja `USE flags`, `--list-repos`) trafia na stdout.
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
 - **Kody wyjścia** (`0`, `1`, `2`, `130`) opisuje [bledy.md](bledy.md).
