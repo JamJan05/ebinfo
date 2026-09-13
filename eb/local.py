@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 try:
     import portage
+    from portage.dep import Atom, use_reduce
+    from portage.exception import InvalidDependString
     from portage.versions import cpv_getversion
     from portage.versions import vercmp as portage_vercmp
 except ImportError:  # not a Gentoo system; cli.main reports it
@@ -46,6 +48,45 @@ class UseReport:
     ebuild: Ebuild
     installed_only: bool  # no ebuild left in the tree: the flags are those of the installed build
     flags: tuple
+
+
+DEP_KINDS = (("B", "BDEPEND"), ("D", "DEPEND"), ("R", "RDEPEND"), ("P", "PDEPEND"), ("I", "IDEPEND"))
+
+
+@dataclass(frozen=True)
+class Dependency:
+    atom: str  # with USE conditionals resolved, e.g. dev-lang/python-exec[python_targets_python3_14]
+    kinds: str  # letters of DEP_KINDS, in that order: "DR" for DEPEND and RDEPEND
+    matching: tuple  # installed versions that satisfy the atom
+    present: tuple  # installed versions of the package, satisfying or not
+    blocker: bool = False
+    choice: int | None = None  # the members of one || group share a number
+
+    @property
+    def satisfied(self):
+        return bool(self.matching) != self.blocker
+
+
+@dataclass(frozen=True)
+class DepReport:
+    ebuild: Ebuild
+    installed_only: bool
+    deps: tuple
+
+
+@dataclass
+class Target:
+    """The ebuild -u and -d describe, with the USE flags in effect for it."""
+
+    cpv: str
+    db: object  # porttree (an ebuild) or vartree (an installed build with no ebuild left)
+    ebuild: Ebuild
+    use: set  # flags enabled
+    fixed: set  # flags forced on or masked off by the profile
+    installed_only: bool
+
+    def aux(self, *keys):
+        return self.db.aux_get(self.cpv, list(keys), myrepo=self.ebuild.repo)
 
 
 def main_slot(slot):
@@ -159,43 +200,46 @@ def keyword_status(ebuild, arch):
     return "unsupported"
 
 
-def use_flags(cp):
-    """The USE flags of CP as Portage would build it now: of the ebuild emerge
-    would pick, or of the newest one when none is visible, each judged under
-    the current profile, make.conf and package.use. Without any ebuild left in
-    the tree the flags recorded for the newest installed build are reported.
-    None when CP is neither in the tree nor installed."""
+def target(cp):
+    """The ebuild Portage would install for CP now (emerge's choice, or the
+    newest when none is visible) with its USE flags under the current profile,
+    make.conf and package.use. Without any ebuild left in the tree, the newest
+    installed build with the flags recorded at merge time. None when CP is
+    neither in the tree nor installed."""
     port, var = _porttree(), _vartree()
     cpv = port.xmatch("bestmatch-visible", cp) or (port.cp_list(cp) or [None])[-1]
     if cpv:
-        keywords, slot, properties, iuse = port.aux_get(
-            cpv, ["KEYWORDS", "SLOT", "PROPERTIES", "IUSE"], myrepo=cpv.repo
-        )
+        keywords, slot, properties = port.aux_get(cpv, ["KEYWORDS", "SLOT", "PROPERTIES"], myrepo=cpv.repo)
         settings = portage.config(clone=portage.settings)
         settings.setcpv(cpv, mydb=port)
-        enabled = set(settings["PORTAGE_USE"].split())
-        fixed = set(settings.useforce) | set(settings.usemask)
         ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, cpv.repo, properties)
-        directory = os.path.dirname(port.findname(cpv, myrepo=cpv.repo) or "")
-        installed_only = False
-    else:
-        merged = var.match(cp)
-        if not merged:
-            return None
-        cpv = merged[-1]
-        repo, keywords, slot, properties, iuse, use = var.aux_get(
-            cpv, ["repository", "KEYWORDS", "SLOT", "PROPERTIES", "IUSE", "USE"]
-        )
-        enabled, fixed = set(use.split()), set()
-        ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, repo or "unknown", properties)
-        directory = ""
-        installed_only = True
+        use = set(settings["PORTAGE_USE"].split())
+        return Target(cpv, port, ebuild, use, set(settings.useforce) | set(settings.usemask), False)
+
+    merged = var.match(cp)
+    if not merged:
+        return None
+    cpv = merged[-1]
+    repo, keywords, slot, properties, use = var.aux_get(
+        cpv, ["repository", "KEYWORDS", "SLOT", "PROPERTIES", "USE"]
+    )
+    ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, repo or "unknown", properties)
+    return Target(cpv, var, ebuild, set(use.split()), set(), True)
+
+
+def use_flags(cp):
+    """The USE flags of target(cp), or None without one."""
+    chosen = target(cp)
+    if chosen is None:
+        return None
+    (iuse,) = chosen.aux("IUSE")
+    directory = "" if chosen.installed_only else os.path.dirname(chosen.db.findname(chosen.cpv, myrepo=chosen.ebuild.repo) or "")
 
     # IUSE marks defaults with + and -; the effective state comes from Portage.
     names = sorted({flag.lstrip("+-") for flag in iuse.split()})
     groups = use_expand()
     hidden = set(portage.settings.get("USE_EXPAND_HIDDEN", "").split())
-    previous = None if installed_only else installed_use(cp, ebuild.slot)
+    previous = None if chosen.installed_only else installed_use(cp, chosen.ebuild.slot)
     describe = describer(directory)
 
     flags = []
@@ -206,14 +250,63 @@ def use_flags(cp):
         flags.append(
             UseFlag(
                 name,
-                name in enabled,
-                name in fixed,
+                name in chosen.use,
+                name in chosen.fixed,
                 None if previous is None else name in previous,
                 describe(name, group),
                 group,
             )
         )
-    return UseReport(ebuild, installed_only, tuple(flags))
+    return UseReport(chosen.ebuild, chosen.installed_only, tuple(flags))
+
+
+def dependencies(cp):
+    """The dependencies of target(cp) under its USE flags, each with what is
+    installed for it. None without a target; the report's deps are None when
+    Portage cannot parse a dependency string."""
+    chosen = target(cp)
+    if chosen is None:
+        return None
+    eapi, *strings = chosen.aux("EAPI", *[name for _, name in DEP_KINDS])
+    try:
+        reduced = [
+            use_reduce(text, uselist=chosen.use, eapi=eapi, opconvert=True, token_class=Atom)
+            for text in strings
+        ]
+    except InvalidDependString:
+        return DepReport(chosen.ebuild, chosen.installed_only, None)
+
+    # (atom, choice) -> kinds; the choice numbers keep || groups together and
+    # the dict keeps the order atoms were first seen in.
+    kinds, choices = {}, [0]
+    for (letter, _), tree in zip(DEP_KINDS, reduced):
+        for atom, choice in flatten_deps(tree, choices):
+            key = (atom.evaluate_conditionals(chosen.use), choice)
+            kinds[key] = kinds.get(key, "") + letter
+
+    var = _vartree()
+    deps = []
+    for (atom, choice), letters in kinds.items():
+        plain = Atom(atom.lstrip("!"))
+        matching = tuple(cpv_getversion(cpv) for cpv in var.match(plain))
+        present = tuple(cpv_getversion(cpv) for cpv in var.match(plain.cp))
+        deps.append(Dependency(str(atom), letters, matching, present, bool(atom.blocker), choice))
+    return DepReport(chosen.ebuild, chosen.installed_only, tuple(deps))
+
+
+def flatten_deps(tree, counter, choice=None):
+    """(atom, choice) for every atom of a use_reduce() tree: choice is None for
+    an ordinary dependency and one number for all members of a || group.
+    COUNTER is a one-element list numbering the groups across calls."""
+    if tree and tree[0] == "||":
+        counter[0] += 1
+        choice = counter[0]
+        tree = tree[1:]
+    for item in tree:
+        if isinstance(item, list):
+            yield from flatten_deps(item, counter, choice)
+        else:
+            yield item, choice
 
 
 def installed_use(cp, slot):

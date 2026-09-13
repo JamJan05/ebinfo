@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from eb import cli, local
-from eb.local import Ebuild, UseFlag, UseReport
+from eb.local import Dependency, DepReport, Ebuild, UseFlag, UseReport
 
 
 def ebuild(version, keywords="amd64", repo="gentoo", slot="0", properties=""):
@@ -441,6 +441,131 @@ class UseFlags(unittest.TestCase):
         self.assertEqual(local.read_desc("/nonexistent/use.desc"), {})
 
 
+class Dependencies(unittest.TestCase):
+    """The dependency section of -d, with local.dependencies replaced by a ready report."""
+
+    def dep(self, atom, kinds, matching=(), present=None, blocker=False, choice=None):
+        present = matching if present is None else present
+        return Dependency(atom, kinds, tuple(matching), tuple(present), blocker, choice)
+
+    def section(self, report):
+        return cli.deps_section(report, cli.Style(io.StringIO()))
+
+    def test_layout(self):
+        report = DepReport(
+            ebuild("3.14.7", slot="3.14"),
+            False,
+            (
+                self.dep("virtual/pkgconfig", "B", ["3"]),
+                self.dep("!<sys-apps/shadow-4.7-r2", "R", [], ["4.5"], blocker=True),
+                self.dep("app-arch/bzip2:=", "DR", ["1.0.8-r5"]),
+                self.dep(">=dev-build/autoconf-2.73:2.73", "B", [], ["2.72-r7"], choice=1),
+                self.dep(">=dev-build/autoconf-2.72-r1:2.72", "B", ["2.72-r7"], choice=1),
+                self.dep("dev-python/ensurepip-pip", "P", []),
+                self.dep("!app-arch/hardlink", "R", ["1.3"], blocker=True),
+                self.dep("dev-libs/libffi:=", "DR", [], ["3.4"]),
+            ),
+        )
+        self.assertEqual(
+            self.section(report),
+            [
+                "Dependencies of 3.14.7 (gentoo):",
+                "",
+                "  ATOM                                 KIND   INSTALLED",
+                "  app-arch/bzip2:=                      DR    1.0.8-r5",
+                "  any of:",
+                "    >=dev-build/autoconf-2.73:2.73     B      2.72-r7 (does not match)",
+                "    >=dev-build/autoconf-2.72-r1:2.72  B      2.72-r7",
+                "  dev-libs/libffi:=                     DR    3.4 (does not match)",
+                "  dev-python/ensurepip-pip                P   not installed",
+                "  virtual/pkgconfig                    B      3",
+                "  !app-arch/hardlink                     R    1.3 (blocked)",
+                "  !<sys-apps/shadow-4.7-r2               R    none",
+                "",
+                "  B build tools (BDEPEND)   D build (DEPEND)   R runtime (RDEPEND)   P after merge (PDEPEND)   ! blocker",
+            ],
+        )
+
+    def test_colours(self):
+        met = self.dep("a/b", "R", ["1"])
+        unmet = self.dep("a/c", "R", [])
+        mismatch = self.dep(">=a/d-2", "R", [], ["1"])
+        blocked = self.dep("!a/e", "R", ["1"], blocker=True)
+        self.assertEqual(cli.installed_for(met, False), ("1", "cyan"))
+        self.assertEqual(cli.installed_for(unmet, False), ("not installed", "red"))
+        self.assertEqual(cli.installed_for(mismatch, False), ("1 (does not match)", "yellow"))
+        self.assertEqual(cli.installed_for(blocked, False), ("1 (blocked)", "yellow"))
+        # An unmet member of a || group that another member meets is a footnote.
+        self.assertEqual(cli.installed_for(unmet, True), ("not installed", "dim"))
+        self.assertEqual(cli.installed_for(mismatch, True), ("1 (does not match)", "dim"))
+
+    def test_unmet_group_stays_loud(self):
+        report = DepReport(
+            ebuild("1.0"),
+            False,
+            (self.dep("a/x", "R", [], choice=1), self.dep("a/y", "R", [], ["0.9"], choice=1)),
+        )
+        stream = io.StringIO()
+        stream.isatty = lambda: True
+        with mock.patch.dict("os.environ", {"NO_COLOR": ""}):
+            lines = cli.deps_section(report, cli.Style(stream))
+        self.assertIn("\033[31mnot installed\033[0m", lines[4])
+        self.assertIn("\033[33m0.9 (does not match)\033[0m", lines[5])
+
+    def test_nothing(self):
+        self.assertEqual(self.section(DepReport(ebuild("1.0"), False, ())), ["Dependencies:   none for 1.0 (gentoo)"])
+        self.assertEqual(self.section(DepReport(ebuild("1.0"), False, None)), ["Dependencies:   cannot be parsed for 1.0 (gentoo)"])
+        self.assertEqual(self.section(None), ["Dependencies:   no ebuild in the local tree and not installed"])
+
+    def test_flatten(self):
+        tree = ["a/b", ["||", "c/d", "e/f"], ["g/h", ["||", "i/j"]], "k/l"]
+        counter = [0]
+        self.assertEqual(
+            list(local.flatten_deps(tree, counter)),
+            [("a/b", None), ("c/d", 1), ("e/f", 1), ("g/h", None), ("i/j", 2), ("k/l", None)],
+        )
+        self.assertEqual(list(local.flatten_deps(["x/y"], counter)), [("x/y", None)])
+        self.assertEqual(counter, [2])
+
+    def test_end_to_end(self):
+        report = DepReport(ebuild("2.96.0"), False, (self.dep("dev-lang/go", "B", ["1.25"]),))
+        code, out, err = run(
+            ["github-cli", "--offline", "-d"],
+            resolve=lambda q: ["dev-util/github-cli"],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [ebuild("2.96.0")],
+            available=lambda cp: [ebuild("2.96.0")],
+            dependencies=lambda cp: report,
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(
+            out.endswith(
+                "Status:         up to date\n"
+                "\n"
+                "Dependencies of 2.96.0 (gentoo):\n"
+                "\n"
+                "  ATOM         KIND   INSTALLED\n"
+                "  dev-lang/go  B      1.25\n"
+                "\n"
+                "  B build tools (BDEPEND)\n"
+            ),
+            out,
+        )
+
+    def test_use_then_deps(self):
+        code, out, _ = run(
+            ["x/y", "--offline", "-u", "-d"],
+            resolve=lambda q: [q],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [],
+            available=lambda cp: [ebuild("1.0")],
+            use_flags=lambda cp: UseReport(ebuild("1.0"), False, ()),
+            dependencies=lambda cp: DepReport(ebuild("1.0"), False, ()),
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue(out.endswith("USE flags:      none for 1.0 (gentoo)\n\nDependencies:   none for 1.0 (gentoo)\n"), out)
+
+
 class Arguments(unittest.TestCase):
     def parse(self, argv):
         with redirect_stderr(io.StringIO()) as err:
@@ -454,10 +579,14 @@ class Arguments(unittest.TestCase):
         self.assertEqual(self.parse(["-s", "foo"])[0].package, "foo")
         self.assertEqual(self.parse(["--search", "foo", "--arch", "arm64"])[0].arch, "arm64")
 
-    def test_use(self):
-        self.assertFalse(self.parse(["foo"])[0].use)
+    def test_use_and_deps(self):
+        args = self.parse(["foo"])[0]
+        self.assertEqual((args.use, args.deps), (False, False))
         self.assertTrue(self.parse(["foo", "-u"])[0].use)
         self.assertTrue(self.parse(["--use", "foo", "--offline"])[0].use)
+        self.assertTrue(self.parse(["foo", "-d"])[0].deps)
+        args = self.parse(["-ud", "foo"])[0]
+        self.assertEqual((args.use, args.deps), (True, True))
 
     def test_errors_exit_1(self):
         for argv, text in [
@@ -465,6 +594,7 @@ class Arguments(unittest.TestCase):
             (["a", "-s", "b"], "given twice"),
             (["--list-repos", "a"], "takes no package"),
             (["--list-repos", "-u"], "takes no package"),
+            (["--list-repos", "-d"], "takes no package"),
             (["a", "--offline", "--all-repos"], "cannot be combined"),
             (["--bogus"], "unrecognized"),
         ]:

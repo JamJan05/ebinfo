@@ -64,7 +64,9 @@ for cpv in porttree.cp_list("dev-util/github-cli"):
 - **Repozytoria:** `porttree.repositories` daje obiekty z polami `name` i `location`. Z nich korzysta `eb --list-repos`.
 - **Architektury:** lista znanych architektur do sprawdzania `--arch` to plik `profiles/arch.list` w repozytorium `gentoo` (ścieżka z `porttree.getRepositoryPath("gentoo")`).
 
-### Flagi USE (`-u`)
+### Flagi USE (`-u`) i zależności (`-d`)
+
+Obie opcje opisują ten sam ebuild, wybrany tak samo:
 
 - **Ebuild:** `porttree.xmatch("bestmatch-visible", atom)`, czyli ten, który wybrałby `emerge`. Gdy nic nie jest widoczne, ostatni z `cp_list()`. Gdy drzewo nie ma żadnego ebuilda, ostatni z `vartree.match(atom)`.
 - **Lista flag:** `IUSE` z `aux_get()`, bez przedrostków `+` i `-` (to tylko domyślne wartości ebuilda).
@@ -73,7 +75,13 @@ for cpv in porttree.cp_list("dev-util/github-cli"):
 - **Grupy:** `USE_EXPAND` i `USE_EXPAND_HIDDEN` z `portage.settings`; flaga należy do grupy o najdłuższym pasującym przedrostku.
 - **Opisy:** `portage.xml.metadata.MetaDataXML` dla `metadata.xml` z katalogu ebuilda (`porttree.findname()`), a potem pliki `profiles/desc/GRUPA.desc` i `profiles/use.desc` z każdego repozytorium, w formacie `klucz - opis`.
 
-ebuilds.info ma własne endpointy flag USE (tabela niżej), ale `eb` z nich nie korzysta: stan flagi zależy od lokalnej konfiguracji, którą zna tylko Portage.
+Zależności (`-d`):
+
+- **Zapis:** `BDEPEND`, `DEPEND`, `RDEPEND`, `PDEPEND`, `IDEPEND` i `EAPI` z `aux_get()` tego samego ebuilda (albo z `/var/db/pkg` dla wersji bez ebuilda).
+- **Redukcja:** `portage.dep.use_reduce(zapis, uselist=flagi, eapi=..., opconvert=True, token_class=Atom)` rozwija warunki `flaga? ( ... )` według flag USE z punktu wyżej i zostawia grupy `||` jako listy zaczynające się od `"||"`. `Atom.evaluate_conditionals(flagi)` zamienia potem `[ssl?]` na `[ssl]`. Błędny zapis (`InvalidDependString`) kończy się komunikatem `cannot be parsed`.
+- **Co zainstalowane:** `vartree.match(atom)` (bez `!` blokera) daje wersje spełniające atom, a `vartree.match(kategoria/nazwa)` wszystkie zainstalowane wersje pakietu; różnica między nimi to `(does not match)`.
+
+ebuilds.info ma własne endpointy flag USE i zależności (tabela niżej), ale `eb` z nich nie korzysta: stan flagi i spełnienie zależności zależą od lokalnej konfiguracji, którą zna tylko Portage.
 
 ## ebuilds.info
 

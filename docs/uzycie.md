@@ -3,7 +3,7 @@
 ## Składnia
 
 ```text
-eb PAKIET [-u] [--arch ARCH] [--all-repos | --offline]
+eb PAKIET [-u] [-d] [--arch ARCH] [--all-repos | --offline]
 eb --list-repos
 eb --version
 eb --help
@@ -16,6 +16,7 @@ eb --help
 | `PAKIET` | pakiet do sprawdzenia: sama nazwa (`github-cli`) albo pełny atom (`dev-util/github-cli`) |
 | `-s PAKIET`, `--search PAKIET` | to samo co `PAKIET`; zostało dla zgodności ze starszym wywołaniem `eb -s PAKIET` |
 | `-u`, `--use` | pod podsumowaniem pokazuje też flagi USE pakietu, zob. [Flagi USE](#flagi-use) |
+| `-d`, `--deps` | pod podsumowaniem pokazuje też zależności pakietu, zob. [Zależności](#zależności) |
 | `--arch ARCH` | architektura, dla której oceniane są `KEYWORDS`; domyślnie `ARCH` z Portage (`portage.settings["ARCH"]`) |
 | `--all-repos` | pokazuje także wersje z overlayów znanych ebuilds.info, których nie masz skonfigurowanych |
 | `--offline` | nie używa sieci; tylko lokalne drzewo Portage |
@@ -25,7 +26,7 @@ eb --help
 
 Zasady łączenia opcji:
 
-- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. Podanie pakietu i pozycyjnie, i przez `-s` też jest błędem. `--list-repos` z `-u` też jest błędem.
+- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. Podanie pakietu i pozycyjnie, i przez `-s` też jest błędem. `--list-repos` z `-u` albo `-d` też jest błędem.
 - **`--all-repos` z `--offline`:** to błąd, bo `--all-repos` potrzebuje ebuilds.info.
 - **`--arch`:** przyjmuje nazwy z `profiles/arch.list` repozytorium `gentoo`, np. `amd64`, `arm64`, `riscv`. Nieznana nazwa kończy się błędem.
 
@@ -213,6 +214,81 @@ USE flags:      no ebuild in the local tree and not installed
 
 Drugi przypadek to pakiet znany tylko z ebuilds.info (`not synced`, `not configured`): Portage nie ma jego ebuilda, więc nie może policzyć flag.
 
+## Zależności
+
+Z `-d` pod podsumowaniem (i pod flagami USE, jeśli podano też `-u`) pojawia się tabela zależności:
+
+```text
+$ eb dev-lang/python -d --offline
+...
+Status:         up to date
+
+Dependencies of 3.14.7 (gentoo):             <- ten sam ebuild co przy -u
+
+  ATOM                                 KIND   INSTALLED
+  app-arch/bzip2:=                      DR    1.0.8-r5
+  any of:                                    <- grupa || ( ... ): wystarczy jedna z nich
+    >=dev-build/autoconf-2.73:2.73     B      2.72-r7 (does not match)
+    >=dev-build/autoconf-2.72-r1:2.72  B      2.72-r7
+  dev-libs/libffi:=                     DR    3.5.2
+  dev-python/ensurepip-pip                P   not installed
+  sys-libs/gdbm:=[berkdb]               DR    1.26
+  virtual/pkgconfig                    B      3
+  !<sys-apps/shadow-4.7-r2               R    none         <- bloker
+
+  B build tools (BDEPEND)   D build (DEPEND)   R runtime (RDEPEND)   P after merge (PDEPEND)   ! blocker
+```
+
+### Której wersji i jakich flag dotyczą
+
+Tego samego ebuilda co `-u`: tego, który `emerge` zainstalowałby teraz, albo zapisu zainstalowanej wersji, gdy ebuilda już nie ma. Warunki `flaga? ( ... )` są rozwinięte według flag USE obowiązujących dla tego ebuilda, a warunkowe zależności USE w atomach (`[ssl?]`) są przeliczone na zwykłe (`[ssl]`). Zależności, które przy tych flagach nie obowiązują, nie są pokazywane. Chcesz je zobaczyć, zmień flagi (np. `USE="tk" eb dev-lang/python -d`).
+
+### Kolumny
+
+| Kolumna | Zawartość |
+|---|---|
+| `ATOM` | zależność tak, jak zapisano ją w ebuildzie: z operatorem wersji, slotem i flagami USE |
+| `KIND` | kiedy zależność jest potrzebna; litery w stałych pozycjach `BDRPI`, objaśnione w legendzie na końcu |
+| `INSTALLED` | co jest zainstalowane dla tej zależności (tabela niżej) |
+
+| Litera | Zmienna | Znaczenie |
+|---|---|---|
+| `B` | `BDEPEND` | narzędzia potrzebne podczas budowania, uruchamiane na maszynie budującej |
+| `D` | `DEPEND` | biblioteki i nagłówki potrzebne podczas budowania |
+| `R` | `RDEPEND` | potrzebne do działania |
+| `P` | `PDEPEND` | instalowane po pakiecie |
+| `I` | `IDEPEND` | potrzebne podczas instalacji (`pkg_postinst`) |
+
+Ten sam atom w kilku zmiennych to jeden wiersz z kilkoma literami: `DR` to zależność i do budowania, i do działania.
+
+### Wartości w kolumnie `INSTALLED`
+
+| Wartość | Znaczenie | Kolor |
+|---|---|---|
+| `1.0.8-r5` | zainstalowana wersja spełniająca atom (przy kilku slotach kilka wersji po przecinku) | cyjan |
+| `2.72-r7 (does not match)` | pakiet jest zainstalowany, ale w wersji, slocie albo z flagami USE, które nie spełniają atomu | żółty |
+| `not installed` | pakietu nie ma | czerwony |
+| `none` | bloker: nic, co by mu przeszkadzało, nie jest zainstalowane | brak |
+| `1.3 (blocked)` | bloker: zainstalowana wersja, której ten ebuild nie toleruje | żółty |
+
+W grupie `any of:` wystarczy, że jeden wiersz jest spełniony. Pozostałe niespełnione są wtedy przygaszone, a nie żółte lub czerwone. Gdy żaden nie jest spełniony, wszystkie są kolorowane normalnie.
+
+Sprawdzenie odbywa się przez `vartree.match(atom)`, czyli tak, jak zrobiłby to Portage: liczy się wersja, slot i zależności USE w atomie. `eb` nie rozwiązuje zależności rekurencyjnie i nie mówi, co `emerge` faktycznie by zrobił; do tego służy `emerge -pv`.
+
+### Kolejność
+
+Alfabetycznie według `kategoria/nazwa`, bez operatorów wersji. Grupa `any of:` stoi w miejscu swojego pierwszego atomu, a jej wiersze zachowują kolejność z ebuilda (Portage też woli pierwszy). Blokery są na końcu.
+
+### Pakiet bez zależności albo bez ebuilda
+
+```text
+Dependencies:   none for 1.0 (gentoo)
+Dependencies:   no ebuild in the local tree and not installed
+Dependencies:   cannot be parsed for 1.0 (gentoo)
+```
+
+Ostatni przypadek to ebuild z błędnym zapisem zależności, którego Portage nie umie zredukować.
+
 ## Kolory
 
 `eb` koloruje wynik tylko wtedy, gdy standardowe wyjście jest terminalem, a zmienna `NO_COLOR` nie jest ustawiona albo jest pusta. Po przekierowaniu do pliku lub potoku wynik jest zwykłym tekstem.
@@ -230,6 +306,11 @@ Drugi przypadek to pakiet znany tylko z ebuilds.info (`not synced`, `not configu
 | flaga USE włączona (`-u`) | czerwony |
 | flaga USE wyłączona (`-u`) | jasnoniebieski |
 | nagłówek `USE flags` i nazwy grup `USE_EXPAND` | pogrubione |
+| zależność spełniona (`-d`): zainstalowana wersja | cyjan |
+| zależność niespełniona: `not installed` | czerwony |
+| zależność niespełniona: wersja `(does not match)`, bloker `(blocked)` | żółty |
+| niespełniony wiersz grupy `any of:`, gdy inny ją spełnia | przygaszony |
+| nagłówek `Dependencies` i nagłówek tabeli zależności | pogrubione |
 | `error:` | czerwony |
 | `warning:` | żółty |
 | atom w nagłówku | pogrubiony |
@@ -404,7 +485,7 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 
 ## W skryptach
 
-- **Wynik** (tabela, sekcja `USE flags`, `--list-repos`) trafia na stdout.
+- **Wynik** (tabela, sekcje `USE flags` i `Dependencies`, `--list-repos`) trafia na stdout.
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
 - **Kody wyjścia** (`0`, `1`, `2`, `130`) opisuje [bledy.md](bledy.md).

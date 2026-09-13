@@ -7,7 +7,8 @@
 - zainstalowane wersje i repozytorium, z którego pochodzą,
 - najnowszą wersję stable i testing,
 - podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować,
-- z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji.
+- z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji,
+- z `-d` także zależności: dla aktualnych flag USE, z informacją, co jest dla nich zainstalowane.
 
 Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty programu są po angielsku.
 
@@ -55,6 +56,28 @@ USE flags of 3.14.7 (gentoo):
 
 Włączone flagi są czerwone, wyłączone niebieskie, tak jak w `emerge -pv`. `(+)` i `(-)` to flagi wymuszone albo zamaskowane przez profil, a `*` oznacza flagę ustawioną inaczej niż w zainstalowanej wersji. Opisy pochodzą z `metadata.xml` pakietu i z `profiles/` repozytoriów.
 
+### Zależności
+
+```text
+$ eb dev-lang/python -d --offline
+...
+Dependencies of 3.14.7 (gentoo):
+
+  ATOM                                 KIND   INSTALLED
+  app-arch/bzip2:=                      DR    1.0.8-r5
+  any of:
+    >=dev-build/autoconf-2.73:2.73     B      2.72-r7 (does not match)
+    >=dev-build/autoconf-2.72-r1:2.72  B      2.72-r7
+  dev-libs/libffi:=                     DR    3.5.2
+  dev-python/ensurepip-pip                P   not installed
+  virtual/pkgconfig                    B      3
+  !<sys-apps/shadow-4.7-r2               R    none
+
+  B build tools (BDEPEND)   D build (DEPEND)   R runtime (RDEPEND)   P after merge (PDEPEND)   ! blocker
+```
+
+Zależności są policzone dla flag USE, które obowiązują teraz, więc warunki `flaga? ( ... )` są już rozwinięte. Kolumna `INSTALLED` mówi, czy zależność jest spełniona: zainstalowana wersja (cyjan), wersja, która nie pasuje do atomu (żółty), albo `not installed` (czerwony).
+
 ## Użycie
 
 ```bash
@@ -62,6 +85,8 @@ eb github-cli                      # sama nazwa pakietu
 eb dev-util/github-cli             # pełny atom
 eb -s github-cli                   # to samo; -s/--search zostało dla zgodności
 eb github-cli -u                   # także flagi USE
+eb github-cli -d                   # także zależności
+eb github-cli -ud                  # jedno i drugie
 eb github-cli --arch arm64         # statusy dla innej architektury
 eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
 eb github-cli --offline            # bez sieci, tylko lokalne drzewo Portage
@@ -102,7 +127,7 @@ Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/i
 | Dokument | Zawartość |
 |---|---|
 | [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
-| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, flagi USE, kolory, przykłady |
+| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, flagi USE, zależności, kolory, przykłady |
 | [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
 | [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
 | [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |

@@ -29,6 +29,12 @@ STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "uns
 USE_COLORS = {True: "red", False: "blue"}  # enabled, disabled: the colours emerge uses
 USE_INDENT = "  "
 USE_SIGNS = {(True, False): "+", (False, False): "-", (True, True): "(+)", (False, True): "(-)"}
+DEP_COLUMNS = ("ATOM", "KIND", "INSTALLED")
+DEP_LEGEND = {
+    "B": "B build tools (BDEPEND)", "D": "D build (DEPEND)", "R": "R runtime (RDEPEND)",
+    "P": "P after merge (PDEPEND)", "I": "I install (IDEPEND)", "!": "! blocker",
+}
+DEP_ANY = "any of:"
 USE_LEGEND = {"+": "+ enabled", "-": "- disabled", "(+)": "(+) forced", "(-)": "(-) masked", "*": "* differs from the installed build"}
 
 EXAMPLES = """\
@@ -36,6 +42,7 @@ examples:
   eb github-cli                a package name; several matches list their atoms
   eb dev-util/github-cli       a full category/name
   eb github-cli -u             also the USE flags, as emerge would build it now
+  eb github-cli -d             also the dependencies, and what is installed for them
   eb github-cli --arch arm64   judge KEYWORDS for another architecture
   eb github-cli --all-repos    also overlays not configured here (via ebuilds.info)
   eb github-cli --offline      the local Portage tree only, no network
@@ -142,6 +149,9 @@ def parse_args(argv):
         "-u", "--use", action="store_true", help="also show the USE flags, as emerge would build it now"
     )
     parser.add_argument(
+        "-d", "--deps", action="store_true", help="also show the dependencies, and what is installed for them"
+    )
+    parser.add_argument(
         "--list-repos", action="store_true", help="list the repositories Portage has configured"
     )
     parser.add_argument(
@@ -161,8 +171,8 @@ def parse_args(argv):
     if args.package and args.search:
         parser.error("the package was given twice")
     args.package = args.package or args.search
-    if args.list_repos and (args.package or args.use):
-        parser.error("--list-repos takes no package or -u")
+    if args.list_repos and (args.package or args.use or args.deps):
+        parser.error("--list-repos takes no package, -u or -d")
     if not args.list_repos and not args.package:
         parser.error("a package is required (or --list-repos)")
     if args.offline and args.all_repos:
@@ -208,13 +218,13 @@ def search(args):
 
     remote = None if args.offline else Remote()
     try:
-        return report(query, arch, args.all_repos, remote, args.use)
+        return report(query, arch, args.all_repos, remote, args.use, args.deps)
     finally:
         if remote is not None:
             remote.close()
 
 
-def report(query, arch, all_repos, remote, use=False):
+def report(query, arch, all_repos, remote, use=False, deps=False):
     matches = local.resolve(query)
     if not matches and remote is not None:
         if "/" in query:
@@ -242,7 +252,11 @@ def report(query, arch, all_repos, remote, use=False):
             error(f"package '{query}' was not found")
         return EXIT_ERROR
 
-    render(cp, arch, installed, rows, local.use_flags(cp) if use else None)
+    render(
+        cp, arch, installed, rows,
+        local.use_flags(cp) if use else None,
+        local.dependencies(cp) if deps else None,
+    )
     return EXIT_OK
 
 
@@ -332,7 +346,9 @@ def newer(a, b):
     return a is not None and local.vercmp(a, b) > 0
 
 
-def render(cp, arch, installed, rows, use=None):
+def render(cp, arch, installed, rows, use=None, deps=None):
+    """USE is a UseReport, DEPS a DepReport; None for a section not asked for,
+    and False for one asked for that has nothing to describe."""
     style = Style(sys.stdout)
     out = ["", f"{style(cp, 'bold')} ({arch})", ""]
     out += table(rows, style)
@@ -342,6 +358,8 @@ def render(cp, arch, installed, rows, use=None):
         # Wrapped to the terminal; a pipe or file gets every description whole.
         width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
         out += [""] + use_section(use, style, width)
+    if deps is not None:
+        out += [""] + deps_section(deps, style)
     print("\n".join(out))
 
 
@@ -461,11 +479,10 @@ def use_section(report, style, width=None):
     """The USE flags below the summary: plain flags first, then every USE_EXPAND
     group under its own heading. Enabled flags come before disabled ones, each
     with its description wrapped to WIDTH columns (None: never wrapped)."""
-    if report is None:
+    if not report:
         return [field("USE flags", "no ebuild in the local tree and not installed")]
 
-    ebuild = report.ebuild
-    what = f"{ebuild.version} ({ebuild.repo}{', installed, no longer in tree' if report.installed_only else ''})"
+    what = describe_target(report)
     if not report.flags:
         return [field("USE flags", f"none for {what}")]
 
@@ -499,3 +516,83 @@ def use_section(report, style, width=None):
     used = set(signs.values()) | ({"*"} if any(n.endswith("*") for n in names.values()) else set())
     out += ["", USE_INDENT + "   ".join(text for key, text in USE_LEGEND.items() if key in used)]
     return out
+
+
+def describe_target(report):
+    ebuild = report.ebuild
+    gone = ", installed, no longer in tree" if report.installed_only else ""
+    return f"{ebuild.version} ({ebuild.repo}{gone})"
+
+
+def deps_section(report, style):
+    """The dependencies below the summary, one row each: the atom, when it is
+    needed (letters), and what is installed for it. The members of a || group
+    stay together under an 'any of:' line; blockers come last."""
+    if not report:
+        return [field("Dependencies", "no ebuild in the local tree and not installed")]
+    what = describe_target(report)
+    if report.deps is None:
+        return [field("Dependencies", f"cannot be parsed for {what}")]
+    if not report.deps:
+        return [field("Dependencies", f"none for {what}")]
+
+    deps = order_deps(report.deps)
+    satisfied = {d.choice for d in deps if d.choice is not None and d.satisfied}
+    cells = []
+    for dep in deps:
+        kind = "".join(letter if letter in dep.kinds else " " for letter, _ in local.DEP_KINDS)
+        cells.append((dep.atom, kind, installed_for(dep, dep.choice in satisfied)))
+
+    member = USE_INDENT + "  "  # the members of a group sit under their 'any of:'
+    prefixes = [member if d.choice is not None else USE_INDENT for d in deps]
+    widths = [
+        max([len(DEP_COLUMNS[0])] + [len(p) - len(USE_INDENT) + len(c[0]) for p, c in zip(prefixes, cells)]),
+        max([len(DEP_COLUMNS[1])] + [len(c[1]) for c in cells]),
+        max([len(DEP_COLUMNS[2])] + [len(c[2][0]) for c in cells]),
+    ]
+
+    def line(values, colors, prefix=USE_INDENT):
+        # A deeper prefix eats into the first column, so the others stay aligned.
+        first = widths[0] - (len(prefix) - len(USE_INDENT))
+        parts = [style(v, c) + " " * (w - len(v) + GAP) for v, c, w in zip(values, colors, (first, *widths[1:]))]
+        return (prefix + "".join(parts)).rstrip()
+
+    out = [f"{style('Dependencies', 'bold')} of {what}:", ""]
+    out.append(style(line(DEP_COLUMNS, [None] * 3), "bold"))
+    group = None
+    for dep, prefix, (atom, kind, (text, color)) in zip(deps, prefixes, cells):
+        if dep.choice is not None and dep.choice != group:
+            out.append(USE_INDENT + DEP_ANY)
+        group = dep.choice
+        out.append(line((atom, kind, text), (None, None, color), prefix))
+
+    used = {letter for d in deps for letter in d.kinds} | ({"!"} if any(d.blocker for d in deps) else set())
+    out += ["", USE_INDENT + "   ".join(text for key, text in DEP_LEGEND.items() if key in used)]
+    return out
+
+
+def order_deps(deps):
+    """Blockers last; otherwise by package, with the members of a || group
+    together, placed by the first of them."""
+    first = {}
+    for dep in deps:
+        if dep.choice is not None:
+            first.setdefault(dep.choice, local.Atom(dep.atom.lstrip("!")).cp)
+
+    def key(dep):
+        cp = first.get(dep.choice) or local.Atom(dep.atom.lstrip("!")).cp
+        return (dep.blocker, cp, dep.choice or 0)
+
+    return sorted(deps, key=key)  # stable, so the members of a group keep their order
+
+
+def installed_for(dep, group_satisfied):
+    """(text, colour) of the INSTALLED column for one dependency."""
+    if dep.blocker:
+        return (", ".join(dep.matching) + " (blocked)", "yellow") if dep.matching else ("none", None)
+    if dep.matching:
+        return ", ".join(dep.matching), "cyan"
+    # Unmet, which matters less when another member of its || group is met.
+    if dep.present:
+        return ", ".join(dep.present) + " (does not match)", "dim" if group_satisfied else "yellow"
+    return "not installed", "dim" if group_satisfied else "red"

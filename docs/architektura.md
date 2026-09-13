@@ -15,12 +15,12 @@ eb/
   __main__.py     python -m eb
 tests/
   test_eb.py      testy unittest: statusy, sortowanie, podsumowanie, wydruk,
-                  flagi USE, argumenty
+                  flagi USE, zależności, argumenty
   cli.py          argumenty, rozwiązanie nazwy, złożenie tabeli, statusy, wydruk,
-                  sekcja flag USE
+                  sekcje flag USE i zależności
   api.py          klient ebuilds.info (httpx)
   local.py        odczyt z Portage: repozytoria, ebuildy, wersje zainstalowane,
-                  porządek wersji, status KEYWORDS, flagi USE z opisami
+                  porządek wersji, status KEYWORDS, flagi USE z opisami, zależności
 pyproject.toml    metadane pakietu i komenda eb = "eb.cli:main"
 README.md
 docs/
@@ -62,6 +62,10 @@ httpx
 
 **Flaga USE** (tylko z `-u`): nazwa, czy włączona, czy wymuszona albo zamaskowana przez profil, jej stan w zainstalowanej wersji tego slotu (albo brak), opis i grupa `USE_EXPAND` (pusta dla zwykłej flagi). **Raport USE** to ebuild, którego dotyczą, znacznik „tylko zainstalowany, bez ebuilda” i lista flag.
 
+**Zależność** (tylko z `-d`): atom z rozwiniętymi warunkami USE, litery rodzaju (`B`, `D`, `R`, `P`, `I`), zainstalowane wersje spełniające atom, wszystkie zainstalowane wersje tego pakietu, czy to bloker i numer grupy `||` (albo brak). **Raport zależności** to ebuild, ten sam znacznik i lista zależności (albo brak listy, gdy zapisu nie da się sparsować).
+
+**Cel** (`Target` w `local.py`) to wspólny punkt wyjścia obu raportów: wybrany ebuild, baza, z której pochodzi (drzewo albo zainstalowane pakiety), i flagi USE obowiązujące dla niego.
+
 ## Przebieg `eb PAKIET`
 
 1. **Argumenty:** wymagany jest pakiet (pozycyjnie albo przez `-s`) albo `--list-repos`. `--all-repos` z `--offline` to błąd.
@@ -76,11 +80,12 @@ httpx
 10. **Brak jakichkolwiek wierszy** to błąd.
 11. **Sortowanie:** live, wersja malejąco, źródło lokalne przed ebuilds.info, repozytorium.
 12. **Wydruk:** nagłówek, tabela, podsumowanie: `Installed`, opcjonalnie `Newer upstream`, potem `Latest stable`, `Latest testing`, `Status` i `Update`, przy kilku slotach osobno dla każdego slotu.
-13. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [uzycie.md](uzycie.md#flagi-use) i [zrodla-danych.md](zrodla-danych.md#flagi-use--u).
+13. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [uzycie.md](uzycie.md#flagi-use) i [zrodla-danych.md](zrodla-danych.md#flagi-use--u-i-zależności--d).
+14. **Zależności** (tylko z `-d`): zapisy `*DEPEND` tego samego ebuilda zredukowane przez `use_reduce` do obowiązujących flag, każdy atom sprawdzony w `vartree`. Szczegóły w [uzycie.md](uzycie.md#zależności).
 
 ## Testy
 
-Testy w `tests/` nie czytają drzewa Portage ani `/var/db/pkg` i nie używają sieci. Funkcje z `local.py`, które sięgają do Portage, są podmieniane na fałszywe dane. Potrzebny jest tylko moduł `portage.versions` do porównywania wersji, więc testy działają na każdym Gentoo:
+Testy w `tests/` nie czytają drzewa Portage ani `/var/db/pkg` i nie używają sieci. Funkcje z `local.py`, które sięgają do Portage, są podmieniane na fałszywe dane. Potrzebne są tylko moduły `portage.versions` (porównywanie wersji) i `portage.dep` (atomy), więc testy działają na każdym Gentoo:
 
 ```bash
 python -m unittest        # albo: python -m pytest, jeśli jest zainstalowany
@@ -146,11 +151,14 @@ Poniższe punkty doprecyzowują specyfikację albo z niej wynikają. Każdy ma u
 19. **Kolory flag jak w `emerge`: czerwona włączona, niebieska wyłączona.**
     Użytkownik Gentoo zna ten zapis z `emerge -pv`. Niebieski jest jasny (`94`), bo zwykły `34` bywa nieczytelny na ciemnym tle. Grupy `USE_EXPAND_HIDDEN` są pomijane z tego samego powodu co w `emerge`: to flagi wymuszone przez profil, które tylko zaciemniają listę.
 
+20. **Zależności tylko dla obowiązujących flag USE, bez rekurencji.**
+    Pełny zapis z warunkami `flaga? ( ... )` jest nieczytelny i w większości nie dotyczy tego systemu, a rozwiązywanie zależności rekurencyjnie to praca `emerge`. `eb` pokazuje jeden poziom: co ten ebuild wymaga i czy to jest zainstalowane. Jeden atom w kilku zmiennych `*DEPEND` daje jeden wiersz z kilkoma literami, bo lista `DEPEND` i `RDEPEND` w typowym pakiecie prawie się pokrywa.
+
 ## Czego `eb` celowo nie robi
 
 - **Nie sprawdza masek:** `package.mask`, profil i licencje nie są uwzględniane, a statusu `masked` nie ma.
 - **Nie uwzględnia `ACCEPT_KEYWORDS`** przy statusie ebuilda.
-- **Nie pokazuje zależności ani historii wersji.** Flagi USE pokazuje tylko z `-u` i tylko dla ebuilda, który `emerge` wybrałby teraz, bez wyjaśniania, skąd pochodzi stan każdej flagi (`make.conf`, `package.use`, profil).
+- **Nie pokazuje historii wersji.** Flagi USE (`-u`) i zależności (`-d`) pokazuje tylko dla ebuilda, który `emerge` wybrałby teraz, bez wyjaśniania, skąd pochodzi stan każdej flagi (`make.conf`, `package.use`, profil), i bez rekurencyjnego rozwiązywania zależności.
 - **Nie przechowuje odpowiedzi API** między uruchomieniami.
 - **Nie instaluje ani nie aktualizuje pakietów** i nie uruchamia `emerge`.
 - **Nie obsługuje operatorów wersji** w zapisie pakietu (`>=`, `=`).
