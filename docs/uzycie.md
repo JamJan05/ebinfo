@@ -3,7 +3,7 @@
 ## Składnia
 
 ```text
-eb -s PAKIET [--arch ARCH] [--all-repos | --offline]
+eb PAKIET [--arch ARCH] [--all-repos | --offline]
 eb --list-repos
 eb --version
 eb --help
@@ -13,7 +13,8 @@ eb --help
 
 | Opcja | Znaczenie |
 |---|---|
-| `-s PAKIET`, `--search PAKIET` | pakiet do sprawdzenia: sama nazwa (`github-cli`) albo pełny atom (`dev-util/github-cli`) |
+| `PAKIET` | pakiet do sprawdzenia: sama nazwa (`github-cli`) albo pełny atom (`dev-util/github-cli`) |
+| `-s PAKIET`, `--search PAKIET` | to samo co `PAKIET`; zostało dla zgodności ze starszym wywołaniem `eb -s PAKIET` |
 | `--arch ARCH` | architektura, dla której oceniane są `KEYWORDS`; domyślnie `ARCH` z Portage (`portage.settings["ARCH"]`) |
 | `--all-repos` | pokazuje także wersje z overlayów znanych ebuilds.info, których nie masz skonfigurowanych |
 | `--offline` | nie używa sieci; tylko lokalne drzewo Portage |
@@ -23,7 +24,7 @@ eb --help
 
 Zasady łączenia opcji:
 
-- **`-s` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem.
+- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. Podanie pakietu i pozycyjnie, i przez `-s` też jest błędem.
 - **`--all-repos` z `--offline`:** to błąd, bo `--all-repos` potrzebuje ebuilds.info.
 - **`--arch`:** przyjmuje nazwy z `profiles/arch.list` repozytorium `gentoo`, np. `amd64`, `arm64`, `riscv`. Nieznana nazwa kończy się błędem.
 
@@ -46,37 +47,36 @@ Zasady łączenia opcji:
 Wynik ma zawsze ten sam układ:
 
 ```text
-$ eb -s github-cli
+$ eb github-cli
 
-dev-util/github-cli                          <- atom
-Architecture: amd64                          <- architektura z Portage albo z --arch
+dev-util/github-cli (amd64)                  <- atom i architektura (z Portage albo z --arch)
 
-Installed: 2.96.0 (gentoo)                   <- zainstalowane wersje
+  VERSION  SLOT  STATUS   REPOSITORY  INFO   <- tabela wszystkich ebuildów
+  9999     0     live     gentoo
+  2.100.0  0     testing  gentoo
+  2.98.0   0     testing  gentoo
+* 2.96.0   0     stable   gentoo      installed   <- * oznacza zainstalowany wiersz
 
-VERSION     SLOT   STATUS       REPOSITORY   INFO
-9999        0      live         gentoo
-2.100.0     0      testing      gentoo
-2.98.0      0      testing      gentoo
-2.96.0      0      stable       gentoo       installed
-
+Installed:      2.96.0 (gentoo)              <- zainstalowane wersje
 Latest stable:  2.96.0                       <- najnowsza stable dla architektury
 Latest testing: 2.100.0                      <- najnowsza testing dla architektury
-
-Status: up to date                           <- podsumowanie
+Status:         up to date                   <- czy jest aktualizacja
 ```
+
+Wynik składa się z trzech części: nagłówka, tabeli i podsumowania. Podsumowanie to `Installed`, opcjonalnie `Newer upstream`, a potem `Latest stable`, `Latest testing`, `Status` i opcjonalnie `Update`. Wartości są wyrównane do jednej kolumny.
 
 ### Wiersz `Installed`
 
 Pokazuje wszystkie zainstalowane wersje pakietu, od najnowszej, w formacie `wersja (repozytorium)`. Repozytorium to to, z którego wersję zainstalowano (zapis w `/var/db/pkg`). Przy kilku slotach wersje są rozdzielone przecinkami:
 
 ```text
-Installed: 3.14.7 (gentoo), 3.13.15 (gentoo)
+Installed:      3.14.7 (gentoo), 3.13.15 (gentoo)
 ```
 
 Gdy pakiet nie jest zainstalowany:
 
 ```text
-Installed: not installed
+Installed:      not installed
 ```
 
 ### Kolumny tabeli
@@ -90,6 +90,8 @@ Installed: not installed
 | `INFO` | dodatkowa informacja o wierszu albo puste pole (tabela niżej) |
 
 Ta sama wersja w kilku repozytoriach (np. `gentoo` i overlay) daje osobny wiersz dla każdego z nich.
+
+Zainstalowane wiersze mają na początku znak `*`, także bez kolorów. Szerokość kolumn zależy od najdłuższej wartości, więc tabela dla `dev-lang/python` jest szersza niż dla `github-cli`.
 
 ### Wartości w kolumnie `INFO`
 
@@ -111,9 +113,11 @@ Ta sama wersja w kilku repozytoriach (np. `gentoo` i overlay) daje osobny wiersz
 
 Najnowsza wersja `stable` i najnowsza `testing` dla wybranej architektury, bez ebuildów live. Pod uwagę brane są tylko ebuildy z lokalnego drzewa, czyli takie, które Portage może zainstalować. Gdy żadna wersja nie ma danego statusu, wyświetla się `none`.
 
+Dla zainstalowanego pakietu liczą się tylko ebuildy ze slotu zainstalowanej wersji, a przy kilku slotach wiersze pojawiają się osobno w każdym bloku `Slot`. Dla pakietu, który nie jest zainstalowany, liczone są wszystkie sloty razem. Szczegóły w [statusy.md](statusy.md#kilka-slotów).
+
 ### `Newer upstream`
 
-Opcjonalny wiersz pod `Latest testing`:
+Opcjonalny wiersz pod `Installed`:
 
 ```text
 Newer upstream: 2.99.0 (gentoo, not synced)
@@ -123,21 +127,20 @@ Pojawia się, gdy ebuilds.info zna wersję nowszą od najnowszej wersji z lokaln
 
 ### Podsumowanie
 
-Ostatnia część to wiersze `Channel`, `Status` i `Update`. Zasady opisuje [statusy.md](statusy.md). Przykłady:
+Ostatnie wiersze to `Status` i, gdy jest aktualizacja, `Update`. Zasady opisuje [statusy.md](statusy.md). Przykłady:
 
 ```text
-Status: up to date
+Status:         up to date
 ```
 
 ```text
-Status: update available
-Update: 2.95.0 -> 2.96.0
+Status:         update available
+Update:         2.95.0 -> 2.96.0
 ```
 
 ```text
-Channel: testing
-Status: update available (testing)
-Update: 1.94.117 -> 1.94.121
+Status:         update available (testing)
+Update:         1.94.117 -> 1.94.121
 ```
 
 ## Kolory
@@ -148,8 +151,10 @@ Update: 1.94.117 -> 1.94.121
 |---|---|
 | status `stable` | zielony |
 | status `testing` | żółty |
-| `installed` w kolumnie `INFO` i zainstalowane wersje w `Installed` | cyjan |
-| status `live` i `unsupported` | przygaszony |
+| status `live` | purpurowy |
+| status `unsupported` | przygaszony |
+| wersja i `installed` w zainstalowanym wierszu tabeli, zainstalowane wersje w `Installed` | cyjan |
+| nagłówek tabeli | pogrubiony |
 | `Status: up to date…` | zielony |
 | `Status: update available…` | żółty |
 | `error:` | czerwony |
@@ -161,48 +166,38 @@ Update: 1.94.117 -> 1.94.121
 ### Pakiet z overlaya, aktualizacja w testing
 
 ```text
-$ eb -s brave-origin-bin
+$ eb brave-origin-bin
 
-www-client/brave-origin-bin
-Architecture: amd64
+www-client/brave-origin-bin (amd64)
 
-Installed: 1.94.117 (overlay-nuda)
+  VERSION   SLOT  STATUS   REPOSITORY    INFO
+  1.94.121  0     testing  overlay-nuda
+  1.94.119  0     testing  overlay-nuda
+* 1.94.117  0     testing  overlay-nuda  installed
 
-VERSION     SLOT   STATUS       REPOSITORY    INFO
-1.94.121    0      testing      overlay-nuda
-1.94.119    0      testing      overlay-nuda
-1.94.117    0      testing      overlay-nuda  installed
-
+Installed:      1.94.117 (overlay-nuda)
 Latest stable:  none
 Latest testing: 1.94.121
-
-Channel: testing
-Status: update available (testing)
-Update: 1.94.117 -> 1.94.121
+Status:         update available (testing)
+Update:         1.94.117 -> 1.94.121
 ```
-
-Zapis `REPOSITORY    INFO` jest szerszy niż w innych przykładach, bo kolumna rozszerza się do najdłuższej nazwy repozytorium.
 
 ### Zainstalowany ebuild live
 
 ```text
-$ eb -s protonplus --offline
+$ eb protonplus --offline
 
-games-util/protonplus
-Architecture: amd64
+games-util/protonplus (amd64)
 
-Installed: 9999 (overlay-nuda)
+  VERSION  SLOT  STATUS   REPOSITORY    INFO
+* 9999     0     live     overlay-nuda  installed
+  0.6.4    0     testing  overlay-nuda
+  0.5.19   0     testing  guru
 
-VERSION     SLOT   STATUS       REPOSITORY    INFO
-9999        0      live         overlay-nuda  installed
-0.6.4       0      testing      overlay-nuda
-0.5.19      0      testing      guru
-
+Installed:      9999 (overlay-nuda)
 Latest stable:  none
 Latest testing: 0.6.4
-
-Channel: live
-Status: live ebuild installed
+Status:         live ebuild installed
 ```
 
 ### Kilka zainstalowanych slotów
@@ -210,39 +205,40 @@ Status: live ebuild installed
 Skrócone, bo `dev-lang/python` ma kilkadziesiąt ebuildów:
 
 ```text
-$ eb -s dev-lang/python --offline
+$ eb dev-lang/python --offline
 
-dev-lang/python
-Architecture: amd64
+dev-lang/python (amd64)
 
-Installed: 3.14.7 (gentoo), 3.13.15 (gentoo)
-
-VERSION           SLOT   STATUS       REPOSITORY   INFO
-3.15.9999         3.15   live         gentoo
-3.14.9999         3.14   live         gentoo
+  VERSION           SLOT   STATUS       REPOSITORY  INFO
+  3.15.9999         3.15   live         gentoo
+  3.14.9999         3.14   live         gentoo
 ...
-3.15.0_rc2        3.15   unsupported  gentoo
-3.14.7            3.14   stable       gentoo       installed
-3.14.6_p1         3.14   stable       gentoo
-3.13.15           3.13   stable       gentoo       installed
-3.13.14           3.13   stable       gentoo
+  3.15.0_rc2        3.15   unsupported  gentoo
+* 3.14.7            3.14   stable       gentoo      installed
+  3.14.6_p1         3.14   stable       gentoo
+* 3.13.15           3.13   stable       gentoo      installed
+  3.13.14           3.13   stable       gentoo
 ...
 
-Latest stable:  3.14.7
-Latest testing: 0.3.14.7
+Installed:      3.14.7 (gentoo), 3.13.15 (gentoo)
 
 Slot 3.14:
-  Status: up to date
+  Latest stable:  3.14.7
+  Latest testing: none
+  Status:         up to date
+
 Slot 3.13:
-  Status: up to date
+  Latest stable:  3.13.15
+  Latest testing: none
+  Status:         up to date
 ```
 
-Dlaczego `Latest testing` to `0.3.14.7`, wyjaśnia [statusy.md](statusy.md#kilka-slotów).
+Każdy slot ma własne `Latest stable` i `Latest testing`; wyjaśnia to [statusy.md](statusy.md#kilka-slotów).
 
 ### Inna architektura
 
 ```bash
-eb -s dev-util/github-cli --arch arm64
+eb dev-util/github-cli --arch arm64
 ```
 
 Statusy w tabeli, `Latest stable`, `Latest testing` i podsumowanie są liczone dla `arm64` na podstawie tych samych `KEYWORDS`. Zainstalowane wersje nadal pochodzą z tego systemu.
@@ -252,53 +248,47 @@ Statusy w tabeli, `Latest stable`, `Latest testing` i podsumowanie są liczone d
 Skrócone:
 
 ```text
-$ eb -s app-editors/vscode --all-repos
+$ eb app-editors/vscode --all-repos
 
-app-editors/vscode
-Architecture: amd64
+app-editors/vscode (amd64)
 
-Installed: 1.137.0 (gentoo)
-
-VERSION     SLOT   STATUS       REPOSITORY   INFO
-9999        0      live         pf4public    not configured
-1.137.0     0      stable       gentoo       installed
-1.137.0     0      stable       pf4public    not configured
-1.136.2     0      stable       pf4public    not configured
-1.136.1     0      stable       gentoo
-1.130.0     0      testing      Miezhiko     not configured
+  VERSION  SLOT  STATUS   REPOSITORY  INFO
+  9999     0     live     pf4public   not configured
+* 1.137.0  0     stable   gentoo      installed
+  1.137.0  0     stable   pf4public   not configured
+  1.136.2  0     stable   pf4public   not configured
+  1.136.1  0     stable   gentoo
+  1.130.0  0     testing  Miezhiko    not configured
 ...
 
+Installed:      1.137.0 (gentoo)
 Latest stable:  1.137.0
 Latest testing: none
-
-Status: up to date
+Status:         up to date
 ```
 
 Pakiet, którego nie ma w żadnym skonfigurowanym repozytorium:
 
 ```text
-$ eb -s easybuild --all-repos
+$ eb easybuild --all-repos
 
-sys-cluster/easybuild
-Architecture: amd64
+sys-cluster/easybuild (amd64)
 
-Installed: not installed
+  VERSION   SLOT  STATUS   REPOSITORY  INFO
+  9999      0     live     science     not configured
+  5.1.1-r1  0     testing  science     not configured
 
-VERSION     SLOT   STATUS       REPOSITORY   INFO
-9999        0      live         science      not configured
-5.1.1-r1    0      testing      science      not configured
-
+Installed:      not installed
+Newer upstream: 5.1.1-r1 (science, not configured)
 Latest stable:  none
 Latest testing: none
-Newer upstream: 5.1.1-r1 (science, not configured)
-
-Status: not installed
+Status:         not installed
 ```
 
 ### Niejednoznaczna nazwa
 
 ```text
-$ eb -s 1password
+$ eb 1password
 Multiple packages found:
 
   acct-group/1password
@@ -306,7 +296,7 @@ Multiple packages found:
 
 Use the full package atom, for example:
 
-  eb -s acct-group/1password
+  eb acct-group/1password
 $ echo $?
 2
 ```
@@ -314,7 +304,7 @@ $ echo $?
 ### Bez sieci
 
 ```bash
-eb -s github-cli --offline
+eb github-cli --offline
 ```
 
 Wynik ma ten sam układ, ale bez wierszy `not synced` i `not configured` oraz bez `Newer upstream`. `eb` w ogóle nie łączy się z siecią.
@@ -329,12 +319,12 @@ warning: ebuilds.info unavailable, showing local Portage tree only
 
 ```text
 $ eb --list-repos
-NAME           PATH
-gentoo         /var/db/repos/gentoo
-gentstore      /var/db/repos/gentstore
-guru           /var/db/repos/guru
-hyproverlay    /var/db/repos/hyproverlay
-overlay-nuda   /var/db/repos/overlay-nuda
+NAME          PATH
+gentoo        /var/db/repos/gentoo
+gentstore     /var/db/repos/gentstore
+guru          /var/db/repos/guru
+hyproverlay   /var/db/repos/hyproverlay
+overlay-nuda  /var/db/repos/overlay-nuda
 ```
 
 Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie pokaże jego ebuildów. Najpierw sprawdź `/etc/portage/repos.conf`.
@@ -344,6 +334,6 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 - **Wynik** (tabela, `--list-repos`) trafia na stdout.
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
-- **Kody wyjścia** opisuje [bledy.md](bledy.md).
+- **Kody wyjścia** (`0`, `1`, `2`, `130`) opisuje [bledy.md](bledy.md).
 - **Stała architektura:** do porównań między maszynami podawaj `--arch`.
 - **Powtarzalny wynik:** podawaj `--offline`, żeby wynik zależał tylko od lokalnego drzewa.

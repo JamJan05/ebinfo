@@ -67,8 +67,11 @@ def resolve(query):
     port, var = _porttree(), _vartree()
     if "/" in query:
         return [query] if port.cp_list(query) or var.cp_list(query) else []
-    names = set(port.cp_all()) | set(var.cp_all())
-    return sorted(cp for cp in names if cp.partition("/")[2] == query)
+    # One cp_list() per category is far cheaper than cp_all(), which lists
+    # every package directory of every repository.
+    found = {f"{category}/{query}" for category in port.categories if port.cp_list(f"{category}/{query}")}
+    found |= {cp for cp in var.cp_all() if cp.partition("/")[2] == query}
+    return sorted(found)
 
 
 def available(cp):

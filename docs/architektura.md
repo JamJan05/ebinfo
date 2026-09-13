@@ -12,6 +12,9 @@
 ```text
 eb/
   __init__.py     wersja programu
+  __main__.py     python -m eb
+tests/
+  test_eb.py      testy unittest: statusy, sortowanie, podsumowanie, wydruk, argumenty
   cli.py          argumenty, rozwiązanie nazwy, złożenie tabeli, statusy, wydruk
   api.py          klient ebuilds.info (httpx)
   local.py        odczyt z Portage: repozytoria, ebuildy, wersje zainstalowane,
@@ -55,20 +58,28 @@ httpx
 - **źródłem:** lokalne drzewo, zainstalowana wersja bez ebuilda albo ebuilds.info,
 - **wartością kolumny `INFO`.**
 
-## Przebieg `eb -s PAKIET`
+## Przebieg `eb PAKIET`
 
-1. **Argumenty:** wymagane jest `-s` albo `--list-repos`. `--all-repos` z `--offline` to błąd.
+1. **Argumenty:** wymagany jest pakiet (pozycyjnie albo przez `-s`) albo `--list-repos`. `--all-repos` z `--offline` to błąd.
 2. **Moduł `portage`:** jeśli go nie ma, błąd.
 3. **Zapis pakietu:** musi być nazwą albo atomem `kategoria/nazwa`.
 4. **Architektura:** `ARCH` z Portage albo `--arch`, sprawdzone z `profiles/arch.list`.
-5. **Nazwa na atom:** najpierw lokalnie (`cp_all()` z drzewa i z zainstalowanych pakietów). Pełny atom spoza drzewa przechodzi dalej, jeśli sieć jest dozwolona. Sama nazwa z `--all-repos` jest szukana przez `/search`. Kilka dopasowań daje lista i kod `2`.
+5. **Nazwa na atom:** najpierw lokalnie (`cp_list()` dla każdej kategorii z drzewa oraz `cp_all()` z zainstalowanych pakietów). Pełny atom spoza drzewa przechodzi dalej, jeśli sieć jest dozwolona. Sama nazwa z `--all-repos` jest szukana przez `/search`. Kilka dopasowań daje lista i kod `2`.
 6. **Zainstalowane wersje:** z `vartree`.
 7. **Dostępne ebuildy:** z `porttree`, osobno z każdego repozytorium, każdy ze statusem.
 8. **Zainstalowane wersje bez ebuilda** w swoim repozytorium stają się wierszami `installed (no longer in tree)`.
 9. **ebuilds.info** (bez `--offline`): wersje, których nie ma lokalnie, jako `not synced` albo `not configured`. Szczegóły w [zrodla-danych.md](zrodla-danych.md).
 10. **Brak jakichkolwiek wierszy** to błąd.
 11. **Sortowanie:** live, wersja malejąco, źródło lokalne przed ebuilds.info, repozytorium.
-12. **Wydruk:** nagłówek, `Installed`, tabela, `Latest stable`, `Latest testing`, opcjonalnie `Newer upstream`, podsumowanie.
+12. **Wydruk:** nagłówek, tabela, podsumowanie: `Installed`, opcjonalnie `Newer upstream`, potem `Latest stable`, `Latest testing`, `Status` i `Update`, przy kilku slotach osobno dla każdego slotu.
+
+## Testy
+
+Testy w `tests/` nie czytają drzewa Portage ani `/var/db/pkg` i nie używają sieci. Funkcje z `local.py`, które sięgają do Portage, są podmieniane na fałszywe dane. Potrzebny jest tylko moduł `portage.versions` do porównywania wersji, więc testy działają na każdym Gentoo:
+
+```bash
+python -m unittest        # albo: python -m pytest, jeśli jest zainstalowany
+```
 
 ## Decyzje projektowe
 

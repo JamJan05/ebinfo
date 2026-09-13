@@ -12,6 +12,18 @@ dynamic = ["version"]
 # (sys-apps/portage), which is why the install instructions keep the system
 # site-packages visible.
 dependencies = ["httpx>=0.27"]
+keywords = ["gentoo", "portage", "ebuild", "cli"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: System :: Software Distribution",
+]
+
+[project.urls]
+Repository = "https://github.com/JamJan05/ebinfo"
 
 [project.scripts]
 eb = "eb.cli:main"

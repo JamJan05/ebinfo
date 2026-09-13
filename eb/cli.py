@@ -1,4 +1,4 @@
-"""The eb command: eb -s PACKAGE, eb --list-repos."""
+"""The eb command: eb PACKAGE, eb --list-repos."""
 
 import argparse
 import os
@@ -11,16 +11,28 @@ from eb import __version__, api, local
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_AMBIGUOUS = 2
+EXIT_INTERRUPTED = 130  # the shell convention for Ctrl+C
 
 # Checked before the tree is asked: Portage raises on a malformed atom rather
 # than answering that there is no such package.
 ATOM = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9+_.-]*/[A-Za-z0-9_][A-Za-z0-9+_-]*$")
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9+_-]*$")
 
-# (title, minimum width); a longer value widens its column.
-COLUMNS = (("VERSION", 12), ("SLOT", 7), ("STATUS", 13), ("REPOSITORY", 13), ("INFO", 0))
+COLUMNS = ("VERSION", "SLOT", "STATUS", "REPOSITORY", "INFO")
+GAP = 2  # spaces between columns
+MARK = "* "  # gutter in front of an installed row; other rows get blanks
+LABEL_WIDTH = 16  # "Latest testing:" and its neighbours line up in one column
 
-STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "dim", "unsupported": "dim"}
+STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "unsupported": "dim"}
+
+EXAMPLES = """\
+examples:
+  eb github-cli                a package name; several matches list their atoms
+  eb dev-util/github-cli       a full category/name
+  eb github-cli --arch arm64   judge KEYWORDS for another architecture
+  eb github-cli --all-repos    also overlays not configured here (via ebuilds.info)
+  eb github-cli --offline      the local Portage tree only, no network
+"""
 
 NOT_SYNCED = "not synced"
 NOT_CONFIGURED = "not configured"
@@ -30,7 +42,10 @@ NO_LONGER_IN_TREE = "installed (no longer in tree)"
 class Style:
     """ANSI colours, only for a terminal and only without NO_COLOR."""
 
-    CODES = {"bold": "1", "dim": "2", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
+    CODES = {
+        "bold": "1", "dim": "2", "red": "31", "green": "32", "yellow": "33",
+        "magenta": "35", "cyan": "36",
+    }
 
     def __init__(self, stream):
         self.enabled = stream.isatty() and not os.environ.get("NO_COLOR")
@@ -104,14 +119,19 @@ def parse_args(argv):
         options["color"] = Style(sys.stdout).enabled and Style(sys.stderr).enabled
     parser = Parser(
         prog="eb",
+        usage="%(prog)s [options] PACKAGE\n       %(prog)s --list-repos",
         description="Show which versions of a Gentoo package are available, installed and current.",
+        epilog=EXAMPLES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         **options,
     )
-    action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument(
-        "-s", "--search", metavar="PACKAGE", help="package to look up: a name or category/name"
+    parser.add_argument(
+        "package", nargs="?", metavar="PACKAGE", help="package to look up: a name or category/name"
     )
-    action.add_argument(
+    parser.add_argument(
+        "-s", "--search", dest="search", metavar="PACKAGE", help="the same as a bare PACKAGE"
+    )
+    parser.add_argument(
         "--list-repos", action="store_true", help="list the repositories Portage has configured"
     )
     parser.add_argument(
@@ -128,6 +148,13 @@ def parse_args(argv):
     parser.add_argument("-V", "--version", action="version", version=f"eb {__version__}")
 
     args = parser.parse_args(argv)
+    if args.package and args.search:
+        parser.error("the package was given twice")
+    args.package = args.package or args.search
+    if args.list_repos and args.package:
+        parser.error("--list-repos takes no package")
+    if not args.list_repos and not args.package:
+        parser.error("a package is required (or --list-repos)")
     if args.offline and args.all_repos:
         parser.error("--all-repos needs ebuilds.info and cannot be combined with --offline")
     return args
@@ -143,20 +170,21 @@ def main(argv=None):
             return list_repos()
         return search(args)
     except KeyboardInterrupt:
-        return EXIT_ERROR
+        return EXIT_INTERRUPTED
 
 
 def list_repos():
+    style = Style(sys.stdout)
     repos = local.repositories()
-    width = max(len(name) for name, _ in [("NAME", ""), *repos]) + 3
-    print("NAME".ljust(width) + "PATH")
+    width = max(len(name) for name, _ in [("NAME", ""), *repos]) + GAP
+    print(style("NAME".ljust(width) + "PATH", "bold"))
     for name, path in repos:
         print(name.ljust(width) + path)
     return EXIT_OK
 
 
 def search(args):
-    query = args.search
+    query = args.package
     if not (ATOM.match(query) or NAME.match(query)):
         error(f"'{query}' is not a package name or category/name")
         return EXIT_ERROR
@@ -211,7 +239,7 @@ def report(query, arch, all_repos, remote):
 def ambiguous(matches):
     lines = ["Multiple packages found:", ""]
     lines += [f"  {cp}" for cp in matches]
-    lines += ["", "Use the full package atom, for example:", "", f"  eb -s {matches[0]}"]
+    lines += ["", "Use the full package atom, for example:", "", f"  eb {matches[0]}"]
     print("\n".join(lines), file=sys.stderr)
 
 
@@ -296,59 +324,55 @@ def newer(a, b):
 
 def render(cp, arch, installed, rows):
     style = Style(sys.stdout)
-    out = ["", style(cp, "bold"), f"Architecture: {arch}", ""]
-
-    if installed:
-        versions = ", ".join(f"{style(e.version, 'cyan')} ({e.repo})" for e in installed)
-        out.append(f"Installed: {versions}")
-    else:
-        out.append("Installed: not installed")
-    out.append("")
-
+    out = ["", f"{style(cp, 'bold')} ({arch})", ""]
     out += table(rows, style)
     out.append("")
-
-    candidates = [r for r in rows if r.source == "tree" and not r.live]
-    stable = newest(r.ebuild.version for r in candidates if r.status == "stable")
-    testing = newest(r.ebuild.version for r in candidates if r.status == "testing")
-    out.append(f"Latest stable:  {stable or 'none'}")
-    out.append(f"Latest testing: {testing or 'none'}")
-
-    upstream = [r for r in rows if r.source == "remote" and not r.live]
-    if upstream:
-        best = max(upstream, key=lambda r: local.version_key(r.ebuild.version))
-        if not candidates or newer(best.ebuild.version, newest(r.ebuild.version for r in candidates)):
-            out.append(f"Newer upstream: {best.ebuild.version} ({best.ebuild.repo}, {best.info})")
-    out.append("")
-
     out += summary(installed, rows, style)
     print("\n".join(out))
 
 
+def field(label, value, indent=""):
+    """One 'Label:  value' line, the values of a block lined up in one column."""
+    return f"{indent}{label + ':':<{LABEL_WIDTH}}{value}"
+
+
 def table(rows, style):
     cells = [(r.ebuild.version, r.ebuild.slot, r.status, r.ebuild.repo, r.info) for r in rows]
-    widths = [
-        max([minimum, len(title) + 2] + [len(c[i]) + 2 for c in cells])
-        for i, (title, minimum) in enumerate(COLUMNS)
-    ]
+    widths = [max([len(title)] + [len(c[i]) for c in cells]) for i, title in enumerate(COLUMNS)]
+    blank = " " * len(MARK)
 
-    def line(values, colors):
+    def line(gutter, values, colors):
         parts = [
-            style(value, color) + " " * (width - len(value))
+            style(value, color) + " " * (width - len(value) + GAP)
             for value, color, width in zip(values, colors, widths)
         ]
-        return "".join(parts).rstrip()
+        return (gutter + "".join(parts)).rstrip()
 
-    lines = [line([title for title, _ in COLUMNS], [None] * len(COLUMNS))]
+    lines = [style(line(blank, COLUMNS, [None] * len(COLUMNS)), "bold")]
     for row, values in zip(rows, cells):
-        info_color = "cyan" if row.info.startswith("installed") else None
-        lines.append(line(values, [None, None, STATUS_COLORS.get(row.status), None, info_color]))
+        mine = row.info.startswith("installed")
+        colors = ["cyan" if mine else None, None, STATUS_COLORS.get(row.status), None, "cyan" if mine else None]
+        lines.append(line(MARK if mine else blank, values, colors))
     return lines
 
 
 def summary(installed, rows, style):
-    if not installed:
-        return ["Status: not installed"]
+    """The lines below the table: what is installed, the newest versions, and
+    for every installed slot whether an update is waiting."""
+    if installed:
+        versions = ", ".join(f"{style(e.version, 'cyan')} ({e.repo})" for e in installed)
+    else:
+        versions = "not installed"
+    out = [field("Installed", versions)]
+
+    # ebuilds.info may know a version newer than anything the local tree has.
+    # It is a hint only: Portage cannot install it, so it never becomes Update.
+    candidates = [r for r in rows if r.source == "tree" and not r.live]
+    upstream = [r for r in rows if r.source == "remote" and not r.live]
+    if upstream:
+        best = max(upstream, key=lambda r: local.version_key(r.ebuild.version))
+        if not candidates or newer(best.ebuild.version, newest(r.ebuild.version for r in candidates)):
+            out.append(field("Newer upstream", f"{best.ebuild.version} ({best.ebuild.repo}, {best.info})"))
 
     def paint(label, value):
         if label != "Status":
@@ -359,55 +383,61 @@ def summary(installed, rows, style):
             return style(value, "yellow")
         return value
 
+    if not installed:
+        stable, testing = latest(rows)
+        out += [field("Latest stable", stable or "none"), field("Latest testing", testing or "none")]
+        return out + [field("Status", "not installed")]
+
     if len(installed) == 1:
-        return [f"{label}: {paint(label, value)}" for label, value in assess(installed[0], rows)]
+        return out + [field(label, paint(label, value)) for label, value in assess(installed[0], rows)]
 
     # Several slots: each is judged against the ebuilds of its own slot.
-    out = []
     for ebuild in installed:
-        out.append(f"Slot {ebuild.slot}:")
-        out += [f"  {label}: {paint(label, value)}" for label, value in assess(ebuild, rows)]
+        out += ["", f"Slot {ebuild.slot}:"]
+        out += [field(label, paint(label, value), "  ") for label, value in assess(ebuild, rows)]
     return out
 
 
+def latest(rows, slot=None):
+    """(newest stable, newest testing) among the ebuilds Portage can install:
+    from the local tree, not live, and of SLOT when one is given."""
+    pool = [
+        r for r in rows
+        if r.source == "tree" and not r.live and (slot is None or r.ebuild.slot == slot)
+    ]
+    stable = newest(r.ebuild.version for r in pool if r.status == "stable")
+    testing = newest(r.ebuild.version for r in pool if r.status == "testing")
+    return stable, testing
+
+
 def assess(ebuild, rows):
-    """(label, value) summary lines for one installed version."""
+    """(label, value) summary lines for one installed version, judged against
+    the ebuilds of its own slot."""
     own = next(
         r for r in rows
         if r.source in ("tree", "gone") and (r.ebuild.version, r.ebuild.repo) == (ebuild.version, ebuild.repo)
     )
-    slot = [r for r in rows if r.source == "tree" and not r.live and r.ebuild.slot == ebuild.slot]
-    latest_stable = newest(r.ebuild.version for r in slot if r.status == "stable")
-    # A newer stable is as much an update for someone on testing as a newer
-    # testing version is.
-    latest_any = newest(r.ebuild.version for r in slot if r.status in ("stable", "testing"))
+    stable, testing = latest(rows, ebuild.slot)
+    lines = [("Latest stable", stable or "none"), ("Latest testing", testing or "none")]
 
     if own.live:
-        return [("Channel", "live"), ("Status", "live ebuild installed")]
+        return lines + [("Status", "live ebuild installed")]
 
     if own.source == "gone":
-        lines = [("Status", "installed version no longer in tree")]
-        if newer(latest_stable, ebuild.version):
-            lines.append(("Update", f"{ebuild.version} -> {latest_stable}"))
+        lines.append(("Status", "installed version no longer in tree"))
+        if newer(stable, ebuild.version):
+            lines.append(("Update", f"{ebuild.version} -> {stable}"))
         return lines
 
-    if own.status == "testing":
-        if newer(latest_any, ebuild.version):
-            return [
-                ("Channel", "testing"),
-                ("Status", "update available (testing)"),
-                ("Update", f"{ebuild.version} -> {latest_any}"),
-            ]
-        return [("Channel", "testing"), ("Status", "up to date (testing)")]
-
+    # A newer stable is as much an update for someone on testing as a newer
+    # testing version is. The same goes for a version installed although its
+    # ebuild carries no keyword for this architecture (accepted with ** in
+    # package.accept_keywords): the status says so in brackets.
     if own.status == "stable":
-        if newer(latest_stable, ebuild.version):
-            return [("Status", "update available"), ("Update", f"{ebuild.version} -> {latest_stable}")]
-        return [("Status", "up to date")]
+        target, channel = stable, ""
+    else:
+        target, channel = newest(v for v in (stable, testing) if v), f" ({own.status})"
 
-    # Installed although its ebuild carries no keyword for this architecture,
-    # e.g. accepted with ** in package.accept_keywords.
-    lines = [("Channel", "unsupported")]
-    if newer(latest_any, ebuild.version):
-        return lines + [("Status", "update available"), ("Update", f"{ebuild.version} -> {latest_any}")]
-    return lines + [("Status", "up to date")]
+    if newer(target, ebuild.version):
+        return lines + [("Status", f"update available{channel}"), ("Update", f"{ebuild.version} -> {target}")]
+    return lines + [("Status", f"up to date{channel}")]

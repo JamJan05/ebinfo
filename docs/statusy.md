@@ -3,7 +3,7 @@
 `eb` używa dwóch rodzajów statusu:
 
 - **status wersji:** kolumna `STATUS`, osobno dla każdego ebuilda,
-- **podsumowanie:** wiersze `Channel`, `Status` i `Update` na końcu wyniku, dla zainstalowanych wersji.
+- **podsumowanie:** wiersze `Latest stable`, `Latest testing`, `Status` i `Update` na końcu wyniku, dla zainstalowanych wersji.
 
 ## Status wersji dla architektury
 
@@ -48,22 +48,25 @@ Obowiązują te same reguły. API nie podaje `PROPERTIES`, więc wersję z ebuil
 Dla pakietu, który nie jest zainstalowany:
 
 ```text
-Installed: not installed
-...
-Status: not installed
+Installed:      not installed
+Latest stable:  2.96.0
+Latest testing: 2.100.0
+Status:         not installed
 ```
 
-Dla zainstalowanej wersji `eb` wypisuje dokładnie jeden z wariantów poniżej. Warunki są sprawdzane w tej kolejności:
+`Latest stable` i `Latest testing` są wtedy liczone ze wszystkich slotów razem.
+
+Dla zainstalowanej wersji `eb` wypisuje `Latest stable` i `Latest testing` ze slotu tej wersji, a po nich dokładnie jeden z wariantów poniżej. Warunki są sprawdzane w tej kolejności:
 
 | # | Sytuacja | Wynik |
 |---|---|---|
-| 1 | zainstalowana wersja jest live | `Channel: live`<br>`Status: live ebuild installed` |
+| 1 | zainstalowana wersja jest live | `Status: live ebuild installed` |
 | 2 | zainstalowanej wersji nie ma już w repozytorium, z którego ją zainstalowano | `Status: installed version no longer in tree`<br>+ `Update: X -> Y`, jeśli w tym slocie jest nowsza wersja stable |
-| 3 | zainstalowana wersja ma status `testing`, a w slocie jest nowsza wersja testing lub stable | `Channel: testing`<br>`Status: update available (testing)`<br>`Update: X -> Y` |
-| 4 | zainstalowana wersja ma status `testing` i nie ma nic nowszego | `Channel: testing`<br>`Status: up to date (testing)` |
+| 3 | zainstalowana wersja ma status `testing`, a w slocie jest nowsza wersja testing lub stable | `Status: update available (testing)`<br>`Update: X -> Y` |
+| 4 | zainstalowana wersja ma status `testing` i nie ma nic nowszego | `Status: up to date (testing)` |
 | 5 | zainstalowana wersja ma status `stable` i jest starsza niż `Latest stable` w slocie | `Status: update available`<br>`Update: X -> Y` |
 | 6 | zainstalowana wersja ma status `stable` i jest najnowszą stable w slocie | `Status: up to date` |
-| 7 | zainstalowana wersja ma status `unsupported`, np. odblokowana przez `**` | `Channel: unsupported`<br>`Status: update available` + `Update: X -> Y`, gdy w slocie jest nowsza stable lub testing; w przeciwnym razie `Status: up to date` |
+| 7 | zainstalowana wersja ma status `unsupported`, np. odblokowana przez `**` | `Status: update available (unsupported)` + `Update: X -> Y`, gdy w slocie jest nowsza stable lub testing; w przeciwnym razie `Status: up to date (unsupported)` |
 
 ### Szczegóły
 
@@ -71,6 +74,7 @@ Dla zainstalowanej wersji `eb` wypisuje dokładnie jeden z wariantów poniżej. 
 - **„W drzewie”** oznacza tę samą wersję w tym samym repozytorium, z którego ją zainstalowano. Wersja zainstalowana z overlaya, której overlay już nie ma, jest „no longer in tree”, nawet jeśli taka sama wersja jest w `gentoo`.
 - **Kandydaci do aktualizacji** to wyłącznie ebuildy z lokalnego drzewa, z tego samego slotu co zainstalowana wersja, bez ebuildów live. Wiersze `not synced` i `not configured` nigdy nie są proponowane jako `Update`, bo Portage nie może ich teraz zainstalować.
 - **Wersje** są porównywane przez `portage.versions.vercmp`.
+- **Kanał w nawiasie:** `(testing)` albo `(unsupported)` po `Status` to status zainstalowanej wersji; dla wersji `stable` nawiasu nie ma.
 - **Kanał testing:** dla wersji z `~arch` aktualizacją jest także nowsza wersja **stable**, nie tylko testing. Specyfikacja mówi o „nowszej testing”, ale proponowanie `up to date (testing)`, gdy istnieje nowsza stabilna wersja, byłoby mylące. `Update` wskazuje najnowszą wersję stable lub testing w slocie.
 - **Wariant 7** wykracza poza specyfikację. Dotyczy wersji zainstalowanych mimo braku słowa kluczowego dla architektury.
 - **Zainstalowana wersja nowsza niż `Latest stable`** (możliwe np. przy wariancie 3 lub 7) nie jest traktowana jako aktualizacja wstecz. `eb` nigdy nie proponuje downgrade'u.
@@ -80,41 +84,52 @@ Dla zainstalowanej wersji `eb` wypisuje dokładnie jeden z wariantów poniżej. 
 Wersja stable, jest nowsza stable:
 
 ```text
-Status: update available
-Update: 2.95.0 -> 2.96.0
+Latest stable:  2.96.0
+Latest testing: 2.100.0
+Status:         update available
+Update:         2.95.0 -> 2.96.0
 ```
 
 Wersja testing, jest nowsza testing:
 
 ```text
-Channel: testing
-Status: update available (testing)
-Update: 1.94.117 -> 1.94.121
+Latest stable:  none
+Latest testing: 1.94.121
+Status:         update available (testing)
+Update:         1.94.117 -> 1.94.121
 ```
 
 Wersja usunięta z drzewa:
 
 ```text
-Status: installed version no longer in tree
-Update: 2.92.0 -> 2.96.0
+Latest stable:  2.96.0
+Latest testing: 2.100.0
+Status:         installed version no longer in tree
+Update:         2.92.0 -> 2.96.0
 ```
 
 ## Kilka slotów
 
-Każda zainstalowana wersja, czyli każdy slot, jest oceniana osobno, na tle ebuildów z własnego slotu. Sloty są wypisywane od najnowszej zainstalowanej wersji:
+Każda zainstalowana wersja, czyli każdy slot, jest oceniana osobno, na tle ebuildów z własnego slotu. `Latest stable` i `Latest testing` też są wtedy liczone dla każdego slotu osobno. Sloty są wypisywane od najnowszej zainstalowanej wersji:
 
 ```text
+Installed:      3.14.7 (gentoo), 3.13.15 (gentoo)
+
 Slot 3.14:
-  Status: up to date
+  Latest stable:  3.14.7
+  Latest testing: none
+  Status:         up to date
+
 Slot 3.13:
-  Channel: testing
-  Status: update available (testing)
-  Update: 3.13.15 -> 3.13.16
+  Latest stable:  3.13.15
+  Latest testing: 3.13.16
+  Status:         update available (testing)
+  Update:         3.13.15 -> 3.13.16
 ```
 
-Przy jednym zainstalowanym slocie wiersze nie mają nagłówka `Slot` ani wcięcia.
+Przy jednym zainstalowanym slocie wiersze nie mają nagłówka `Slot` ani wcięcia, a `Latest stable` i `Latest testing` dotyczą tylko slotu zainstalowanej wersji. Inne sloty widać w tabeli.
 
-`Latest stable` i `Latest testing` w części nad podsumowaniem są liczone ze wszystkich slotów razem. Czasem wychodzi przez to wynik nieoczywisty. `dev-lang/python` ma wersje free-threading w slotach `3.13t` i `3.14t`, numerowane od `0.` (np. `0.3.14.7`). Jeśli jedynymi wersjami `testing` są właśnie te, wychodzi `Latest testing: 0.3.14.7`, choć `Latest stable` to `3.14.7`. Podsumowanie per slot tego problemu nie ma, bo porównuje tylko wersje z tego samego slotu.
+Dlatego `Latest` liczone ze wszystkich slotów razem pojawia się tylko dla pakietu, który nie jest zainstalowany. Porównywanie wersji między slotami bywa mylące: `dev-lang/python` ma wersje free-threading w slotach `3.13t` i `3.14t`, numerowane od `0.` (np. `0.3.14.7`), więc globalne `Latest testing` mogłoby pokazać `0.3.14.7` obok `Latest stable: 3.14.7`.
 
 ## Sloty i subsloty
 

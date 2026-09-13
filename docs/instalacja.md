@@ -67,7 +67,7 @@ pip install --user --break-system-packages --no-deps .
 ```bash
 eb --version
 eb --list-repos
-eb -s sys-apps/portage --offline
+eb sys-apps/portage --offline
 ```
 
 Jeśli pojawi się `error: python module 'portage' not available (are you on Gentoo?)`, venv został utworzony bez `--system-site-packages` albo innym interpreterem niż ten, dla którego jest zainstalowany `portage`. Utwórz venv jeszcze raz.

@@ -5,8 +5,9 @@
 | Kod | Znaczenie |
 |---|---|
 | `0` | sukces: wynik został wypisany, także gdy jest dostępna aktualizacja albo ebuilds.info było niedostępne, ale wystarczyły dane lokalne |
-| `1` | błąd: brak pakietu, brak modułu `portage`, złe argumenty, przerwanie przez Ctrl+C |
+| `1` | błąd: brak pakietu, brak modułu `portage`, złe argumenty |
 | `2` | niejednoznaczna nazwa pakietu: pasuje kilka atomów |
+| `130` | przerwanie przez Ctrl+C, jak w powłoce (128 + SIGINT) |
 
 `argparse` domyślnie kończy z kodem `2` przy złych argumentach. `eb` zmienia to na `1`, bo kod `2` jest zarezerwowany dla niejednoznacznej nazwy.
 
@@ -27,7 +28,9 @@ Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` al
 | `error: 'bad//name' is not a package name or category/name` | zapis nie jest ani nazwą pakietu, ani atomem `kategoria/nazwa` | `1` |
 | `error: unknown architecture 'bogus'` | `--arch` spoza `profiles/arch.list` repozytorium `gentoo` | `1` |
 | `error: --all-repos needs ebuilds.info and cannot be combined with --offline` | podano jednocześnie `--all-repos` i `--offline` | `1` |
-| `error: one of the arguments -s/--search --list-repos is required` | brak `-s` i `--list-repos` (poprzedzone skrótem składni) | `1` |
+| `error: a package is required (or --list-repos)` | nie podano ani pakietu, ani `--list-repos` (poprzedzone skrótem składni) | `1` |
+| `error: the package was given twice` | pakiet podano i pozycyjnie, i przez `-s` | `1` |
+| `error: --list-repos takes no package` | `--list-repos` razem z nazwą pakietu | `1` |
 | `warning: ebuilds.info unavailable, showing local Portage tree only` | problem z ebuilds.info (szczegóły niżej); program działa dalej | — |
 | `Multiple packages found:` + lista | sama nazwa pasuje do kilku pakietów | `2` |
 
@@ -41,7 +44,7 @@ Multiple packages found:
 
 Use the full package atom, for example:
 
-  eb -s acct-group/1password
+  eb acct-group/1password
 ```
 
 ## Sytuacje wyjątkowe
@@ -60,7 +63,7 @@ Use the full package atom, for example:
 | brak `KEYWORDS` dla architektury | nie błąd: wersja ma status `unsupported` |
 | ebuild z uszkodzonymi metadanymi | wiersz jest pomijany; Portage też nie mógłby go zainstalować |
 | brak modułu `portage` | `error: python module 'portage' not available (are you on Gentoo?)`, kod `1` |
-| Ctrl+C | koniec bez śladu stosu, kod `1` |
+| Ctrl+C | koniec bez śladu stosu, kod `130` |
 
 Ostrzeżenie o ebuilds.info pojawia się najwyżej raz na uruchomienie. Po pierwszym niepowodzeniu `eb` nie wysyła już kolejnych zapytań. Jeśli przez to nie ma żadnych danych, po ostrzeżeniu pojawia się jeszcze błąd:
 
@@ -72,18 +75,19 @@ error: ebuilds.info unavailable and local Portage tree has no ebuilds for dev-ut
 ## Użycie w skryptach
 
 ```bash
-eb -s dev-util/github-cli --offline > /dev/null
+eb dev-util/github-cli --offline > /dev/null
 case $? in
     0) echo "found" ;;
-    1) echo "error" ;;
     2) echo "ambiguous name, use category/name" ;;
+    130) echo "interrupted" ;;
+    *) echo "error" ;;
 esac
 ```
 
 W fish:
 
 ```fish
-eb -s dev-util/github-cli --offline > /dev/null
+eb dev-util/github-cli --offline > /dev/null
 switch $status
     case 0
         echo found

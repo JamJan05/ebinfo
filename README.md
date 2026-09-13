@@ -13,38 +13,37 @@ Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego 
 ## Przykład
 
 ```text
-$ eb -s github-cli
+$ eb github-cli
 
-dev-util/github-cli
-Architecture: amd64
+dev-util/github-cli (amd64)
 
-Installed: 2.96.0 (gentoo)
+  VERSION  SLOT  STATUS   REPOSITORY  INFO
+  9999     0     live     gentoo
+  2.100.0  0     testing  gentoo
+  2.98.0   0     testing  gentoo
+* 2.96.0   0     stable   gentoo      installed
 
-VERSION     SLOT   STATUS       REPOSITORY   INFO
-9999        0      live         gentoo
-2.100.0     0      testing      gentoo
-2.98.0      0      testing      gentoo
-2.96.0      0      stable       gentoo       installed
-
+Installed:      2.96.0 (gentoo)
 Latest stable:  2.96.0
 Latest testing: 2.100.0
-
-Status: up to date
+Status:         up to date
 ```
+
+W terminalu statusy, zainstalowane wersje (`*`) i podsumowanie są dodatkowo kolorowane.
 
 ## Użycie
 
 ```bash
-eb -s github-cli                   # sama nazwa pakietu
-eb -s dev-util/github-cli          # pełny atom
-eb --search github-cli             # to samo co -s
-eb -s github-cli --arch arm64      # statusy dla innej architektury
-eb -s github-cli --all-repos       # także overlaye, których nie masz skonfigurowanych
-eb -s github-cli --offline         # bez sieci, tylko lokalne drzewo Portage
+eb github-cli                      # sama nazwa pakietu
+eb dev-util/github-cli             # pełny atom
+eb -s github-cli                   # to samo; -s/--search zostało dla zgodności
+eb github-cli --arch arm64         # statusy dla innej architektury
+eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
+eb github-cli --offline            # bez sieci, tylko lokalne drzewo Portage
 eb --list-repos                    # repozytoria widoczne dla Portage
 ```
 
-Kody wyjścia: `0` sukces, `1` błąd, `2` niejednoznaczna nazwa pakietu.
+Kody wyjścia: `0` sukces, `1` błąd, `2` niejednoznaczna nazwa pakietu, `130` przerwanie przez Ctrl+C.
 
 ## Skąd są dane
 

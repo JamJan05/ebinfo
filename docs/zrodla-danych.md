@@ -229,10 +229,10 @@ Z wyników wybiera pakiety o dokładnie tej nazwie. Pobiera najwyżej 4 strony p
 
 | Wywołanie | Zapytania |
 |---|---|
-| `eb -s PAKIET` | 1 |
-| `eb -s PAKIET --all-repos` | 1 + liczba overlayów w `otherOverlays` (dla `app-editors/vscode` 6) |
-| `eb -s NAZWA --all-repos`, gdy nazwy nie ma lokalnie | do 4 zapytań `/search`, potem jak wyżej |
-| `eb -s PAKIET --offline`, `eb --list-repos` | 0 |
+| `eb PAKIET` | 1 |
+| `eb PAKIET --all-repos` | 1 + liczba overlayów w `otherOverlays` (dla `app-editors/vscode` 6) |
+| `eb NAZWA --all-repos`, gdy nazwy nie ma lokalnie | do 4 zapytań `/search`, potem jak wyżej |
+| `eb PAKIET --offline`, `eb --list-repos` | 0 |
 
 ### Błędy sieci
 
