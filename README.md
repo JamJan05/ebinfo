@@ -10,7 +10,7 @@
 - z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji,
 - z `-d` także zależności: dla aktualnych flag USE, z informacją, co jest dla nich zainstalowane.
 
-Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty programu są po angielsku.
+Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty są po polsku, gdy język systemu jest polski (`LANG=pl_PL.UTF-8`), a po angielsku w każdym innym przypadku; `LC_ALL=C eb ...` wymusza angielski.
 
 ## Przykład
 
@@ -81,10 +81,11 @@ Zależności są policzone dla flag USE, które obowiązują teraz, więc warunk
 ```bash
 eb github-cli                      # sama nazwa pakietu
 eb dev-util/github-cli             # pełny atom
-eb -s github-cli                   # to samo; -s/--search zostało dla zgodności
+eb -s github-cli                   # to samo; -s/--search nic nie robi, zostało dla zgodności
 eb github-cli -u                   # także flagi USE
 eb github-cli -d                   # także zależności
-eb github-cli -ud                  # jedno i drugie
+eb github-cli -ud                  # jedno i drugie (kolejność liter dowolna)
+LC_ALL=C eb github-cli             # po angielsku, choć system jest po polsku
 eb github-cli --arch arm64         # statusy dla innej architektury
 eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
 eb github-cli --offline            # bez sieci, tylko lokalne drzewo Portage

@@ -8,7 +8,8 @@ import sys
 import textwrap
 from dataclasses import dataclass
 
-from eb import __version__, api, local
+from eb import __version__, api, local, messages
+from eb.messages import t
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -23,7 +24,7 @@ NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9+_-]*$")
 COLUMNS = ("VERSION", "SLOT", "STATUS", "REPOSITORY", "INFO")
 GAP = 2  # spaces between columns
 MARK = "* "  # gutter in front of an installed row; other rows get blanks
-LABEL_WIDTH = 16  # "Latest testing:" and its neighbours line up in one column
+LABELS = ("Installed", "Newer upstream", "Latest stable", "Latest testing", "Status", "Update", "USE flags", "Dependencies")
 
 STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "unsupported": "dim"}
 USE_COLORS = {True: "red", False: "blue"}  # enabled, disabled: the colours emerge uses
@@ -36,16 +37,15 @@ DEP_WORDS = (("BD", "build"), ("RP", "run"), ("I", "install"))
 DEP_ANY = "any of:"
 USE_LEGEND = {"+": "+ enabled", "-": "- disabled", "(+)": "(+) forced", "(-)": "(-) masked", "*": "* differs from the installed build"}
 
-EXAMPLES = """\
-examples:
-  eb github-cli                a package name; several matches list their atoms
-  eb dev-util/github-cli       a full category/name
-  eb github-cli -u             also the USE flags, as emerge would build it now
-  eb github-cli -d             also the dependencies, and what is installed for them
-  eb github-cli --arch arm64   judge KEYWORDS for another architecture
-  eb github-cli --all-repos    also overlays not configured here (via ebuilds.info)
-  eb github-cli --offline      the local Portage tree only, no network
-"""
+EXAMPLES = (
+    ("eb github-cli", "a package name; several matches list their atoms"),
+    ("eb dev-util/github-cli", "a full category/name"),
+    ("eb github-cli -u", "also the USE flags, as emerge would build it now"),
+    ("eb github-cli -d", "also the dependencies, and what is installed for them"),
+    ("eb github-cli --arch arm64", "judge KEYWORDS for another architecture"),
+    ("eb github-cli --all-repos", "also overlays not configured here (via ebuilds.info)"),
+    ("eb github-cli --offline", "the local Portage tree only, no network"),
+)
 
 NOT_SYNCED = "not synced"
 NOT_CONFIGURED = "not configured"
@@ -70,11 +70,11 @@ class Style:
 
 
 def error(message):
-    print(f"{Style(sys.stderr)('error:', 'red')} {message}", file=sys.stderr)
+    print(f"{Style(sys.stderr)(t('error:'), 'red')} {message}", file=sys.stderr)
 
 
 def warning(message):
-    print(f"{Style(sys.stderr)('warning:', 'yellow')} {message}", file=sys.stderr)
+    print(f"{Style(sys.stderr)(t('warning:'), 'yellow')} {message}", file=sys.stderr)
 
 
 @dataclass
@@ -108,7 +108,7 @@ class Remote:
             return getattr(self.client, method)(*args)
         except api.ApiError:
             self.failed = True
-            warning("ebuilds.info unavailable, showing local Portage tree only")
+            warning(t("ebuilds.info unavailable, showing local Portage tree only"))
             return None
 
     def close(self):
@@ -130,59 +130,61 @@ def parse_args(argv):
         # argparse colours help and usage by itself since 3.14, even into a
         # pipe when FORCE_COLOR is set; hold it to the rule the rest follows.
         options["color"] = Style(sys.stdout).enabled and Style(sys.stderr).enabled
+    argparse._ = t  # its own words too: "usage:", "options:", "show this help message and exit"
+    examples = [t("examples:")] + [f"  {command:<28} {t(text)}" for command, text in EXAMPLES]
     parser = Parser(
         prog="eb",
-        usage="%(prog)s [options] PACKAGE\n       %(prog)s --list-repos",
-        description="Show which versions of a Gentoo package are available, installed and current.",
-        epilog=EXAMPLES,
+        usage=t("%(prog)s [options] PACKAGE\n       %(prog)s --list-repos"),
+        description=t("Show which versions of a Gentoo package are available, installed and current."),
+        epilog="\n".join(examples) + "\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         **options,
     )
     parser.add_argument(
-        "package", nargs="?", metavar="PACKAGE", help="package to look up: a name or category/name"
+        "package", nargs="?", metavar=t("PACKAGE"), help=t("package to look up: a name or category/name")
+    )
+    # A switch, not an option with a value: as "-s PACKAGE" it swallowed the
+    # letter after it in a bundle such as -usd.
+    parser.add_argument(
+        "-s", "--search", action="store_true", help=t("ignored; kept so that 'eb -s PACKAGE' still works")
     )
     parser.add_argument(
-        "-s", "--search", dest="search", metavar="PACKAGE", help="the same as a bare PACKAGE"
+        "-u", "--use", action="store_true", help=t("also show the USE flags, as emerge would build it now")
     )
     parser.add_argument(
-        "-u", "--use", action="store_true", help="also show the USE flags, as emerge would build it now"
+        "-d", "--deps", action="store_true", help=t("also show the dependencies, and what is installed for them")
     )
     parser.add_argument(
-        "-d", "--deps", action="store_true", help="also show the dependencies, and what is installed for them"
+        "--list-repos", action="store_true", help=t("list the repositories Portage has configured")
     )
     parser.add_argument(
-        "--list-repos", action="store_true", help="list the repositories Portage has configured"
-    )
-    parser.add_argument(
-        "--arch", help="architecture to judge KEYWORDS for (default: ARCH from Portage)"
+        "--arch", help=t("architecture to judge KEYWORDS for (default: ARCH from Portage)")
     )
     parser.add_argument(
         "--all-repos",
         action="store_true",
-        help="also look at overlays known to ebuilds.info that are not configured here",
+        help=t("also look at overlays known to ebuilds.info that are not configured here"),
     )
     parser.add_argument(
-        "--offline", action="store_true", help="use the local Portage tree only, no network"
+        "--offline", action="store_true", help=t("use the local Portage tree only, no network")
     )
     parser.add_argument("-V", "--version", action="version", version=f"eb {__version__}")
 
     args = parser.parse_args(argv)
-    if args.package and args.search:
-        parser.error("the package was given twice")
-    args.package = args.package or args.search
     if args.list_repos and (args.package or args.use or args.deps):
-        parser.error("--list-repos takes no package, -u or -d")
+        parser.error(t("--list-repos takes no package, -u or -d"))
     if not args.list_repos and not args.package:
-        parser.error("a package is required (or --list-repos)")
+        parser.error(t("a package is required (or --list-repos)"))
     if args.offline and args.all_repos:
-        parser.error("--all-repos needs ebuilds.info and cannot be combined with --offline")
+        parser.error(t("--all-repos needs ebuilds.info and cannot be combined with --offline"))
     return args
 
 
 def main(argv=None):
+    messages.LANG = messages.detect()
     args = parse_args(argv)
     if local.portage is None:
-        error("python module 'portage' not available (are you on Gentoo?)")
+        error(t("python module 'portage' not available (are you on Gentoo?)"))
         return EXIT_ERROR
     try:
         if args.list_repos:
@@ -195,8 +197,8 @@ def main(argv=None):
 def list_repos():
     style = Style(sys.stdout)
     repos = local.repositories()
-    width = max(len(name) for name, _ in [("NAME", ""), *repos]) + GAP
-    print(style("NAME".ljust(width) + "PATH", "bold"))
+    width = max(len(name) for name, _ in [(t("NAME"), ""), *repos]) + GAP
+    print(style(t("NAME").ljust(width) + t("PATH"), "bold"))
     for name, path in repos:
         print(name.ljust(width) + path)
     return EXIT_OK
@@ -205,14 +207,14 @@ def list_repos():
 def search(args):
     query = args.package
     if not (ATOM.match(query) or NAME.match(query)):
-        error(f"'{query}' is not a package name or category/name")
+        error(t("'{}' is not a package name or category/name").format(query))
         return EXIT_ERROR
 
     arch = args.arch or local.detect_arch()
     if args.arch:
         known = local.known_arches()
         if known and arch not in known:
-            error(f"unknown architecture '{arch}'")
+            error(t("unknown architecture '{}'").format(arch))
             return EXIT_ERROR
 
     remote = None if args.offline else Remote()
@@ -234,7 +236,7 @@ def report(query, arch, all_repos, remote, use=False, deps=False):
             matches = remote.call("find", query) or []
 
     if not matches:
-        error(f"package '{query}' was not found")
+        error(t("package '{}' was not found").format(query))
         return EXIT_ERROR
     if len(matches) > 1:
         ambiguous(matches)
@@ -246,9 +248,9 @@ def report(query, arch, all_repos, remote, use=False, deps=False):
 
     if not rows:
         if remote is not None and remote.failed:
-            error(f"ebuilds.info unavailable and local Portage tree has no ebuilds for {cp}")
+            error(t("ebuilds.info unavailable and local Portage tree has no ebuilds for {}").format(cp))
         else:
-            error(f"package '{query}' was not found")
+            error(t("package '{}' was not found").format(query))
         return EXIT_ERROR
 
     render(
@@ -260,9 +262,9 @@ def report(query, arch, all_repos, remote, use=False, deps=False):
 
 
 def ambiguous(matches):
-    lines = ["Multiple packages found:", ""]
+    lines = [t("Multiple packages found:"), ""]
     lines += [f"  {cp}" for cp in matches]
-    lines += ["", "Use the full package atom, for example:", "", f"  eb {matches[0]}"]
+    lines += ["", t("Use the full package atom, for example:"), "", f"  eb {matches[0]}"]
     print("\n".join(lines), file=sys.stderr)
 
 
@@ -364,12 +366,14 @@ def render(cp, arch, installed, rows, use=None, deps=None):
 
 def field(label, value, indent=""):
     """One 'Label:  value' line, the values of a block lined up in one column."""
-    return f"{indent}{label + ':':<{LABEL_WIDTH}}{value}"
+    width = max(len(t(name)) for name in LABELS) + 2
+    return f"{indent}{t(label) + ':':<{width}}{value}"
 
 
 def table(rows, style):
-    cells = [(r.ebuild.version, r.ebuild.slot, r.status, r.ebuild.repo, r.info) for r in rows]
-    widths = [max([len(title)] + [len(c[i]) for c in cells]) for i, title in enumerate(COLUMNS)]
+    titles = [t(title) for title in COLUMNS]
+    cells = [(r.ebuild.version, r.ebuild.slot, t(r.status), r.ebuild.repo, t(r.info)) for r in rows]
+    widths = [max([len(title)] + [len(c[i]) for c in cells]) for i, title in enumerate(titles)]
     blank = " " * len(MARK)
 
     def line(gutter, values, colors):
@@ -379,7 +383,7 @@ def table(rows, style):
         ]
         return (gutter + "".join(parts)).rstrip()
 
-    lines = [style(line(blank, COLUMNS, [None] * len(COLUMNS)), "bold")]
+    lines = [style(line(blank, titles, [None] * len(COLUMNS)), "bold")]
     for row, values in zip(rows, cells):
         mine = row.info.startswith("installed")
         colors = ["cyan" if mine else None, None, STATUS_COLORS.get(row.status), None, "cyan" if mine else None]
@@ -393,7 +397,7 @@ def summary(installed, rows, style):
     if installed:
         versions = ", ".join(f"{style(e.version, 'cyan')} ({e.repo})" for e in installed)
     else:
-        versions = "not installed"
+        versions = t("not installed")
     out = [field("Installed", versions)]
 
     # ebuilds.info may know a version newer than anything the local tree has.
@@ -403,28 +407,28 @@ def summary(installed, rows, style):
     if upstream:
         best = max(upstream, key=lambda r: local.version_key(r.ebuild.version))
         if not candidates or newer(best.ebuild.version, newest(r.ebuild.version for r in candidates)):
-            out.append(field("Newer upstream", f"{best.ebuild.version} ({best.ebuild.repo}, {best.info})"))
+            out.append(field("Newer upstream", f"{best.ebuild.version} ({best.ebuild.repo}, {t(best.info)})"))
 
     def paint(label, value):
         if label != "Status":
             return value
-        if value.startswith("up to date"):
+        if value.startswith(t("up to date")):
             return style(value, "green")
-        if value.startswith("update available"):
+        if value.startswith(t("update available")):
             return style(value, "yellow")
         return value
 
     if not installed:
         stable, testing = latest(rows)
-        out += [field("Latest stable", stable or "none"), field("Latest testing", testing or "none")]
-        return out + [field("Status", "not installed")]
+        out += [field("Latest stable", stable or t("none")), field("Latest testing", testing or t("none"))]
+        return out + [field("Status", t("not installed"))]
 
     if len(installed) == 1:
         return out + [field(label, paint(label, value)) for label, value in assess(installed[0], rows)]
 
     # Several slots: each is judged against the ebuilds of its own slot.
     for ebuild in installed:
-        out += ["", f"Slot {ebuild.slot}:"]
+        out += ["", t("Slot {}:").format(ebuild.slot)]
         out += [field(label, paint(label, value), "  ") for label, value in assess(ebuild, rows)]
     return out
 
@@ -449,13 +453,13 @@ def assess(ebuild, rows):
         if r.source in ("tree", "gone") and (r.ebuild.version, r.ebuild.repo) == (ebuild.version, ebuild.repo)
     )
     stable, testing = latest(rows, ebuild.slot)
-    lines = [("Latest stable", stable or "none"), ("Latest testing", testing or "none")]
+    lines = [("Latest stable", stable or t("none")), ("Latest testing", testing or t("none"))]
 
     if own.live:
-        return lines + [("Status", "live ebuild installed")]
+        return lines + [("Status", t("live ebuild installed"))]
 
     if own.source == "gone":
-        lines.append(("Status", "installed version no longer in tree"))
+        lines.append(("Status", t("installed version no longer in tree")))
         if newer(stable, ebuild.version):
             lines.append(("Update", f"{ebuild.version} -> {stable}"))
         return lines
@@ -467,11 +471,11 @@ def assess(ebuild, rows):
     if own.status == "stable":
         target, channel = stable, ""
     else:
-        target, channel = newest(v for v in (stable, testing) if v), f" ({own.status})"
+        target, channel = newest(v for v in (stable, testing) if v), f" ({t(own.status)})"
 
     if newer(target, ebuild.version):
-        return lines + [("Status", f"update available{channel}"), ("Update", f"{ebuild.version} -> {target}")]
-    return lines + [("Status", f"up to date{channel}")]
+        return lines + [("Status", t("update available") + channel), ("Update", f"{ebuild.version} -> {target}")]
+    return lines + [("Status", t("up to date") + channel)]
 
 
 def use_section(report, style, width=None):
@@ -479,11 +483,11 @@ def use_section(report, style, width=None):
     group under its own heading. Enabled flags come before disabled ones, each
     with its description wrapped to WIDTH columns (None: never wrapped)."""
     if not report:
-        return [field("USE flags", "no ebuild in the local tree and not installed")]
+        return [field("USE flags", t("no ebuild in the local tree and not installed"))]
 
     what = describe_target(report)
     if not report.flags:
-        return [field("USE flags", f"none for {what}")]
+        return [field("USE flags", t("none for {}").format(what))]
 
     flags = sorted(report.flags, key=lambda f: (f.group, not f.enabled, f.value))
     signs = {f.name: USE_SIGNS[f.enabled, f.fixed] for f in flags}
@@ -504,7 +508,7 @@ def use_section(report, style, width=None):
         pad = " " * (name_width - len(name) + GAP)
         return [head + pad + text[0]] + [" " * column + more for more in text[1:]]
 
-    out = [f"{style('USE flags', 'bold')} of {what}:"]
+    out = [style(t("USE flags of {}:").format(what), "bold")]
     group = None
     for flag in flags:
         if flag.group != group:
@@ -513,13 +517,13 @@ def use_section(report, style, width=None):
         out += lines(flag)
 
     used = set(signs.values()) | ({"*"} if any(n.endswith("*") for n in names.values()) else set())
-    out += ["", USE_INDENT + "   ".join(text for key, text in USE_LEGEND.items() if key in used)]
+    out += ["", USE_INDENT + "   ".join(t(text) for key, text in USE_LEGEND.items() if key in used)]
     return out
 
 
 def describe_target(report):
     ebuild = report.ebuild
-    gone = ", installed, no longer in tree" if report.installed_only else ""
+    gone = t(", installed, no longer in tree") if report.installed_only else ""
     return f"{ebuild.version} ({ebuild.repo}{gone})"
 
 
@@ -528,12 +532,12 @@ def deps_section(report, style):
     needed, and what is installed for it. The members of a || group stay
     together under an 'any of:' line; blockers come last."""
     if not report:
-        return [field("Dependencies", "no ebuild in the local tree and not installed")]
+        return [field("Dependencies", t("no ebuild in the local tree and not installed"))]
     what = describe_target(report)
     if report.deps is None:
-        return [field("Dependencies", f"cannot be parsed for {what}")]
+        return [field("Dependencies", t("cannot be parsed for {}").format(what))]
     if not report.deps:
-        return [field("Dependencies", f"none for {what}")]
+        return [field("Dependencies", t("none for {}").format(what))]
 
     deps = order_deps(report.deps)
     satisfied = {d.choice for d in deps if d.choice is not None and d.satisfied}
@@ -543,10 +547,11 @@ def deps_section(report, style):
 
     member = USE_INDENT + "  "  # the members of a group sit under their 'any of:'
     prefixes = [member if d.choice is not None else USE_INDENT for d in deps]
+    titles = [t(title) for title in DEP_COLUMNS]
     widths = [
-        max([len(DEP_COLUMNS[0])] + [len(p) - len(USE_INDENT) + len(c[0]) for p, c in zip(prefixes, cells)]),
-        max([len(DEP_COLUMNS[1])] + [len(c[1]) for c in cells]),
-        max([len(DEP_COLUMNS[2])] + [len(c[2][0]) for c in cells]),
+        max([len(titles[0])] + [len(p) - len(USE_INDENT) + len(c[0]) for p, c in zip(prefixes, cells)]),
+        max([len(titles[1])] + [len(c[1]) for c in cells]),
+        max([len(titles[2])] + [len(c[2][0]) for c in cells]),
     ]
 
     def line(values, colors, prefix=USE_INDENT):
@@ -555,12 +560,12 @@ def deps_section(report, style):
         parts = [style(v, c) + " " * (w - len(v) + GAP) for v, c, w in zip(values, colors, (first, *widths[1:]))]
         return (prefix + "".join(parts)).rstrip()
 
-    out = [f"{style('Dependencies', 'bold')} of {what}:", ""]
-    out.append(style(line(DEP_COLUMNS, [None] * 3), "bold"))
+    out = [style(t("Dependencies of {}:").format(what), "bold"), ""]
+    out.append(style(line(titles, [None] * 3), "bold"))
     group = None
     for dep, prefix, (atom, kind, (text, color)) in zip(deps, prefixes, cells):
         if dep.choice is not None and dep.choice != group:
-            out.append(USE_INDENT + DEP_ANY)
+            out.append(USE_INDENT + t(DEP_ANY))
         group = dep.choice
         out.append(line((atom, kind, text), (None, None, color), prefix))
     return out
@@ -569,8 +574,8 @@ def deps_section(report, style):
 def needed(dep):
     """The NEEDED column: build, run, install (any of them, comma-separated), or blocker."""
     if dep.blocker:
-        return "blocker"
-    return ", ".join(word for letters, word in DEP_WORDS if set(letters) & set(dep.kinds))
+        return t("blocker")
+    return ", ".join(t(word) for letters, word in DEP_WORDS if set(letters) & set(dep.kinds))
 
 
 def order_deps(deps):
@@ -591,10 +596,10 @@ def order_deps(deps):
 def installed_for(dep, group_satisfied):
     """(text, colour) of the INSTALLED column for one dependency."""
     if dep.blocker:
-        return (", ".join(dep.matching) + " (blocked)", "yellow") if dep.matching else ("none", None)
+        return (", ".join(dep.matching) + t(" (blocked)"), "yellow") if dep.matching else (t("none"), None)
     if dep.matching:
         return ", ".join(dep.matching), "cyan"
     # Unmet, which matters less when another member of its || group is met.
     if dep.present:
-        return ", ".join(dep.present) + " (does not match)", "dim" if group_satisfied else "yellow"
-    return "not installed", "dim" if group_satisfied else "red"
+        return ", ".join(dep.present) + t(" (does not match)"), "dim" if group_satisfied else "yellow"
+    return t("not installed"), "dim" if group_satisfied else "red"

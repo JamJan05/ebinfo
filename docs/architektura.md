@@ -5,7 +5,7 @@
 - **Zwykła komenda terminalowa:** wypisuje wynik i kończy działanie. Nie ma TUI, GUI, serwera, bazy danych, demona, usług systemd, pliku konfiguracyjnego ani pamięci podręcznej.
 - **Źródła danych:** główne dane pochodzą z lokalnego Portage. ebuilds.info tylko je uzupełnia i nigdy nie nadpisuje.
 - **Prosty kod:** skryptowy, bez zbędnych warstw abstrakcji.
-- **Języki:** komunikaty programu są po angielsku, a dokumentacja po polsku.
+- **Języki:** komunikaty programu są po angielsku albo, przy polskiej lokalizacji, po polsku (`messages.py`); dokumentacja jest po polsku.
 
 ## Struktura
 
@@ -13,6 +13,7 @@
 eb/
   __init__.py     wersja programu
   __main__.py     python -m eb
+  messages.py     polskie tłumaczenie komunikatów i wybór języka z lokalizacji
 tests/
   test_eb.py      testy unittest: statusy, sortowanie, podsumowanie, wydruk,
                   flagi USE, zależności, argumenty
@@ -68,20 +69,21 @@ httpx
 
 ## Przebieg `eb PAKIET`
 
-1. **Argumenty:** wymagany jest pakiet (pozycyjnie albo przez `-s`) albo `--list-repos`. `--all-repos` z `--offline` to błąd.
-2. **Moduł `portage`:** jeśli go nie ma, błąd.
-3. **Zapis pakietu:** musi być nazwą albo atomem `kategoria/nazwa`.
-4. **Architektura:** `ARCH` z Portage albo `--arch`, sprawdzone z `profiles/arch.list`.
-5. **Nazwa na atom:** najpierw lokalnie (`cp_list()` dla każdej kategorii z drzewa oraz `cp_all()` z zainstalowanych pakietów). Pełny atom spoza drzewa przechodzi dalej, jeśli sieć jest dozwolona. Sama nazwa z `--all-repos` jest szukana przez `/search`. Kilka dopasowań daje lista i kod `2`.
-6. **Zainstalowane wersje:** z `vartree`.
-7. **Dostępne ebuildy:** z `porttree`, osobno z każdego repozytorium, każdy ze statusem.
-8. **Zainstalowane wersje bez ebuilda** w swoim repozytorium stają się wierszami `installed (no longer in tree)`.
-9. **ebuilds.info** (bez `--offline`): wersje, których nie ma lokalnie, jako `not synced` albo `not configured`. Szczegóły w [zrodla-danych.md](zrodla-danych.md).
-10. **Brak jakichkolwiek wierszy** to błąd.
-11. **Sortowanie:** live, wersja malejąco, źródło lokalne przed ebuilds.info, repozytorium.
-12. **Wydruk:** nagłówek, tabela, podsumowanie: `Installed`, opcjonalnie `Newer upstream`, potem `Latest stable`, `Latest testing`, `Status` i `Update`, przy kilku slotach osobno dla każdego slotu.
-13. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [uzycie.md](uzycie.md#flagi-use) i [zrodla-danych.md](zrodla-danych.md#flagi-use--u-i-zależności--d).
-14. **Zależności** (tylko z `-d`): zapisy `*DEPEND` tego samego ebuilda zredukowane przez `use_reduce` do obowiązujących flag, każdy atom sprawdzony w `vartree`. Szczegóły w [uzycie.md](uzycie.md#zależności).
+1. **Język:** z `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` albo `LANG`; każdy komunikat przechodzi przez `messages.t()`, które dla angielskiego zwraca tekst bez zmian.
+2. **Argumenty:** wymagany jest pakiet albo `--list-repos`. `--all-repos` z `--offline` to błąd.
+3. **Moduł `portage`:** jeśli go nie ma, błąd.
+4. **Zapis pakietu:** musi być nazwą albo atomem `kategoria/nazwa`.
+5. **Architektura:** `ARCH` z Portage albo `--arch`, sprawdzone z `profiles/arch.list`.
+6. **Nazwa na atom:** najpierw lokalnie (`cp_list()` dla każdej kategorii z drzewa oraz `cp_all()` z zainstalowanych pakietów). Pełny atom spoza drzewa przechodzi dalej, jeśli sieć jest dozwolona. Sama nazwa z `--all-repos` jest szukana przez `/search`. Kilka dopasowań daje lista i kod `2`.
+7. **Zainstalowane wersje:** z `vartree`.
+8. **Dostępne ebuildy:** z `porttree`, osobno z każdego repozytorium, każdy ze statusem.
+9. **Zainstalowane wersje bez ebuilda** w swoim repozytorium stają się wierszami `installed (no longer in tree)`.
+10. **ebuilds.info** (bez `--offline`): wersje, których nie ma lokalnie, jako `not synced` albo `not configured`. Szczegóły w [zrodla-danych.md](zrodla-danych.md).
+11. **Brak jakichkolwiek wierszy** to błąd.
+12. **Sortowanie:** live, wersja malejąco, źródło lokalne przed ebuilds.info, repozytorium.
+13. **Wydruk:** nagłówek, tabela, podsumowanie: `Installed`, opcjonalnie `Newer upstream`, potem `Latest stable`, `Latest testing`, `Status` i `Update`, przy kilku slotach osobno dla każdego slotu.
+14. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [uzycie.md](uzycie.md#flagi-use) i [zrodla-danych.md](zrodla-danych.md#flagi-use--u-i-zależności--d).
+15. **Zależności** (tylko z `-d`): zapisy `*DEPEND` tego samego ebuilda zredukowane przez `use_reduce` do obowiązujących flag, każdy atom sprawdzony w `vartree`. Szczegóły w [uzycie.md](uzycie.md#zależności).
 
 ## Testy
 
@@ -148,11 +150,17 @@ Poniższe punkty doprecyzowują specyfikację albo z niej wynikają. Każdy ma u
 18. **Flagi USE tylko na życzenie (`-u`) i tylko dla jednego ebuilda.**
     Policzenie stanu flag wymaga skopiowania konfiguracji Portage i `setcpv()`, co dla samego wydruku wersji byłoby zbędnym kosztem. Pokazywany jest ebuild, który `emerge` wybrałby teraz, bo to jego flagi mają znaczenie przy następnej instalacji; tabela wersji jest obok, więc widać, o którą wersję chodzi.
 
-19. **Kolory flag jak w `emerge`: czerwona włączona, niebieska wyłączona.**
+19. **`-s` jest przełącznikiem bez wartości.**
+    Jako `-s PAKIET` zjadało literę po sobie w zbitce takiej jak `-usd` (`-s d`, czyli pakiet „d”), więc `-usd` działało inaczej niż `-dus`. Pakiet jest zawsze pozycyjny, a `-s` nic nie robi i istnieje tylko po to, żeby stare `eb -s PAKIET` nadal działało.
+
+20. **Kolory flag jak w `emerge`: czerwona włączona, niebieska wyłączona.**
     Użytkownik Gentoo zna ten zapis z `emerge -pv`. Niebieski jest jasny (`94`), bo zwykły `34` bywa nieczytelny na ciemnym tle. Grupy `USE_EXPAND_HIDDEN` są pomijane z tego samego powodu co w `emerge`: to flagi wymuszone przez profil, które tylko zaciemniają listę.
 
-20. **Zależności tylko dla obowiązujących flag USE, bez rekurencji.**
+21. **Zależności tylko dla obowiązujących flag USE, bez rekurencji.**
     Pełny zapis z warunkami `flaga? ( ... )` jest nieczytelny i w większości nie dotyczy tego systemu, a rozwiązywanie zależności rekurencyjnie to praca `emerge`. `eb` pokazuje jeden poziom: co ten ebuild wymaga i czy to jest zainstalowane. Jeden atom w kilku zmiennych `*DEPEND` daje jeden wiersz, bo lista `DEPEND` i `RDEPEND` w typowym pakiecie prawie się pokrywa. Pięć zmiennych jest sklejonych w trzy słowa (`build`, `run`, `install`): pierwsza wersja z literami `BDRPI` w stałych pozycjach i legendą wyglądała jak rozjechana kolumna i wymagała objaśnienia, a różnica między `BDEPEND` a `DEPEND` ma znaczenie tylko przy cross-kompilacji.
+
+22. **Tłumaczenie własnym słownikiem, nie gettextem.**
+    Kilkadziesiąt komunikatów i jeden dodatkowy język nie uzasadniają plików `.po`/`.mo` i kroku kompilacji przy instalacji. Angielski tekst jest kluczem, więc brak tłumaczenia oznacza tekst angielski, nigdy pusty. Własne słowa `argparse` („usage:”, „options:”, „show this help message and exit”) przechodzą przez ten sam słownik przez podmianę `argparse._`. Statusy i wartości wewnętrzne (`stable`, `installed`, `tree`) pozostają angielskie w kodzie i testach; tłumaczony jest dopiero wydruk.
 
 ## Czego `eb` celowo nie robi
 

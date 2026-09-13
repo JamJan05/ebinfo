@@ -14,7 +14,7 @@ eb --help
 | Opcja | Znaczenie |
 |---|---|
 | `PAKIET` | pakiet do sprawdzenia: sama nazwa (`github-cli`) albo pełny atom (`dev-util/github-cli`) |
-| `-s PAKIET`, `--search PAKIET` | to samo co `PAKIET`; zostało dla zgodności ze starszym wywołaniem `eb -s PAKIET` |
+| `-s`, `--search` | nic nie robi; zostało, żeby starsze wywołanie `eb -s PAKIET` nadal działało. Nie przyjmuje wartości, więc można je łączyć z innymi literami w dowolnej kolejności: `-usd`, `-dus`, `-sud` |
 | `-u`, `--use` | pod podsumowaniem pokazuje też flagi USE pakietu, zob. [Flagi USE](#flagi-use) |
 | `-d`, `--deps` | pod podsumowaniem pokazuje też zależności pakietu, zob. [Zależności](#zależności) |
 | `--arch ARCH` | architektura, dla której oceniane są `KEYWORDS`; domyślnie `ARCH` z Portage (`portage.settings["ARCH"]`) |
@@ -26,7 +26,7 @@ eb --help
 
 Zasady łączenia opcji:
 
-- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. Podanie pakietu i pozycyjnie, i przez `-s` też jest błędem. `--list-repos` z `-u` albo `-d` też jest błędem.
+- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. `--list-repos` z `-u` albo `-d` też jest błędem.
 - **`--all-repos` z `--offline`:** to błąd, bo `--all-repos` potrzebuje ebuilds.info.
 - **`--arch`:** przyjmuje nazwy z `profiles/arch.list` repozytorium `gentoo`, np. `amd64`, `arm64`, `riscv`. Nieznana nazwa kończy się błędem.
 
@@ -286,6 +286,33 @@ Dependencies:   cannot be parsed for 1.0 (gentoo)
 
 Ostatni przypadek to ebuild z błędnym zapisem zależności, którego Portage nie umie zredukować.
 
+## Język
+
+Wszystko, co `eb` wypisuje (tabela, podsumowanie, sekcje `-u` i `-d`, pomoc, błędy), jest po polsku, gdy język systemu jest polski, a po angielsku w każdym innym przypadku. Decyduje pierwsza ustawiona z tych zmiennych, tak jak w gettext: `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`. Wartość zaczynająca się od `pl` oznacza polski.
+
+```bash
+eb github-cli                   # po polsku przy LANG=pl_PL.UTF-8
+LC_ALL=C eb github-cli          # po angielsku
+LANGUAGE=pl eb github-cli       # po polsku, choć LANG jest inny
+```
+
+Nazwy pakietów, wersje, repozytoria, atomy i opisy flag USE (te pochodzą z drzewa Portage) pozostają takie, jakie są. Układ wyniku jest ten sam w obu językach, zmieniają się tylko słowa; kolumna etykiet podsumowania jest szersza, bo `Najnowsza stabilna:` jest dłuższe niż `Latest stable:`. Odpowiedniki najważniejszych słów:
+
+| Angielski | Polski |
+|---|---|
+| `VERSION`, `REPOSITORY` | `WERSJA`, `REPOZYTORIUM` |
+| `stable`, `testing`, `live`, `unsupported` | `stabilna`, `testowa`, `live`, `nieobsługiwana` |
+| `installed`, `installed (no longer in tree)` | `zainstalowana`, `zainstalowana (nie ma już w drzewie)` |
+| `not synced`, `not configured` | `niezsynchronizowana`, `overlay nieskonfigurowany` |
+| `Installed`, `Newer upstream`, `Latest stable`, `Latest testing`, `Update` | `Zainstalowana`, `Nowsza w indeksie`, `Najnowsza stabilna`, `Najnowsza testowa`, `Aktualizacja` |
+| `up to date`, `update available`, `not installed`, `none` | `aktualny`, `dostępna aktualizacja`, `niezainstalowany`, `brak` |
+| `USE flags of …`, `enabled`, `disabled`, `forced`, `masked` | `Flagi USE dla …`, `włączona`, `wyłączona`, `wymuszona`, `zamaskowana` |
+| `Dependencies of …`, `NEEDED`, `build`, `run`, `install`, `blocker`, `any of:` | `Zależności dla …`, `POTRZEBNA`, `budowanie`, `działanie`, `instalacja`, `bloker`, `jedna z:` |
+| `not installed`, `(does not match)`, `(blocked)` | `niezainstalowany`, `(nie pasuje)`, `(blokowana)` |
+| `error:`, `warning:` | `błąd:`, `ostrzeżenie:` |
+
+Pełna lista jest w `eb/messages.py`. Dokumentacja podaje przykłady po angielsku, bo tak wygląda wynik w skryptach i na systemach bez polskiej lokalizacji.
+
 ## Kolory
 
 `eb` koloruje wynik tylko wtedy, gdy standardowe wyjście jest terminalem, a zmienna `NO_COLOR` nie jest ustawiona albo jest pusta. Po przekierowaniu do pliku lub potoku wynik jest zwykłym tekstem.
@@ -485,6 +512,7 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 - **Wynik** (tabela, sekcje `USE flags` i `Dependencies`, `--list-repos`) trafia na stdout.
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
+- **Język** zależy od lokalizacji; skrypt, który czyta wynik, powinien ustawić `LC_ALL=C`, żeby dostać angielski niezależnie od maszyny.
 - **Kody wyjścia** (`0`, `1`, `2`, `130`) opisuje [bledy.md](bledy.md).
 - **Stała architektura:** do porównań między maszynami podawaj `--arch`.
 - **Powtarzalny wynik:** podawaj `--offline`, żeby wynik zależał tylko od lokalnego drzewa.

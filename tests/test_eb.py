@@ -7,11 +7,12 @@ any Gentoo system without reading /var/db. Run them with:
 """
 
 import io
+import os
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from eb import cli, local
+from eb import cli, local, messages
 from eb.local import Dependency, DepReport, Ebuild, UseFlag, UseReport
 
 
@@ -19,11 +20,16 @@ def ebuild(version, keywords="amd64", repo="gentoo", slot="0", properties=""):
     return Ebuild(version, slot, keywords, repo, properties)
 
 
-def run(argv, **fakes):
-    """(exit code, stdout, stderr) of cli.main with local.* replaced by FAKES."""
+ENGLISH = {"LANGUAGE": "", "LC_ALL": "C"}
+POLISH = {"LANGUAGE": "", "LC_ALL": "pl_PL.UTF-8"}
+
+
+def run(argv, lang=ENGLISH, **fakes):
+    """(exit code, stdout, stderr) of cli.main with local.* replaced by FAKES,
+    in English whatever the locale of the machine running the tests."""
     out, err = io.StringIO(), io.StringIO()
     patches = [mock.patch.object(local, name, value) for name, value in fakes.items()]
-    with redirect_stdout(out), redirect_stderr(err):
+    with redirect_stdout(out), redirect_stderr(err), mock.patch.dict(os.environ, lang):
         for patch in patches:
             patch.start()
         try:
@@ -31,6 +37,7 @@ def run(argv, **fakes):
         finally:
             for patch in patches:
                 patch.stop()
+            messages.LANG = "en"  # main() picked the language; the next direct call expects English
     return code, out.getvalue(), err.getvalue()
 
 
@@ -590,11 +597,16 @@ class Arguments(unittest.TestCase):
         self.assertTrue(self.parse(["foo", "-d"])[0].deps)
         args = self.parse(["-ud", "foo"])[0]
         self.assertEqual((args.use, args.deps), (True, True))
+        # -s takes no value, so it can sit anywhere in a bundle.
+        for argv in (["-usd", "foo"], ["-dus", "foo"], ["-sud", "foo"], ["foo", "-uds"]):
+            with self.subTest(argv=argv):
+                args = self.parse(argv)[0]
+                self.assertEqual((args.package, args.use, args.deps), ("foo", True, True))
 
     def test_errors_exit_1(self):
         for argv, text in [
             ([], "a package is required"),
-            (["a", "-s", "b"], "given twice"),
+            (["a", "-s", "b"], "unrecognized"),
             (["--list-repos", "a"], "takes no package"),
             (["--list-repos", "-u"], "takes no package"),
             (["--list-repos", "-d"], "takes no package"),
@@ -606,6 +618,76 @@ class Arguments(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(text, err)
                 self.assertIn("usage: eb", err)
+
+
+class Polish(unittest.TestCase):
+    """Everything printed is Polish when the locale is; the data is the same."""
+
+    def test_detect(self):
+        self.assertEqual(messages.detect({}), "en")
+        self.assertEqual(messages.detect({"LANG": "pl_PL.UTF-8"}), "pl")
+        self.assertEqual(messages.detect({"LANG": "pl_PL.UTF-8", "LC_ALL": "C"}), "en")
+        self.assertEqual(messages.detect({"LANG": "pl_PL.UTF-8", "LC_MESSAGES": "en_US.UTF-8"}), "en")
+        self.assertEqual(messages.detect({"LANG": "en_US.UTF-8", "LANGUAGE": "pl:en"}), "pl")
+        self.assertEqual(messages.detect({"LANG": "de_DE.UTF-8"}), "en")
+
+    def test_every_translation_keeps_its_placeholders(self):
+        for english, polish in messages.PL.items():
+            with self.subTest(english=english):
+                self.assertEqual(english.count("{}"), polish.count("{}"))
+                self.assertEqual(english.count("%("), polish.count("%("))
+
+    def test_readme_example(self):
+        code, out, err = run(
+            ["github-cli", "--offline"],
+            lang=POLISH,
+            resolve=lambda q: ["dev-util/github-cli"],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [ebuild("2.96.0")],
+            available=lambda cp: Render.GITHUB_CLI,
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(
+            out,
+            "\n"
+            "dev-util/github-cli (amd64)\n"
+            "\n"
+            "  WERSJA   SLOT  STATUS    REPOZYTORIUM  INFO\n"
+            "  9999     0     live      gentoo\n"
+            "  2.100.0  0     testowa   gentoo\n"
+            "  2.98.0   0     testowa   gentoo\n"
+            "* 2.96.0   0     stabilna  gentoo        zainstalowana\n"
+            "\n"
+            "Zainstalowana:      2.96.0 (gentoo)\n"
+            "Najnowsza stabilna: 2.96.0\n"
+            "Najnowsza testowa:  2.100.0\n"
+            "Status:             aktualny\n",
+        )
+
+    def test_sections_and_errors(self):
+        code, out, _ = run(
+            ["x/y", "--offline", "-ud"],
+            lang=POLISH,
+            resolve=lambda q: [q],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [],
+            available=lambda cp: [ebuild("1.0", "~amd64")],
+            use_flags=lambda cp: UseReport(ebuild("1.0"), False, (UseFlag("doc", True), UseFlag("test", False, True))),
+            dependencies=lambda cp: DepReport(ebuild("1.0"), False, (Dependency("a/b", "DR", (), ()),)),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Status:             niezainstalowany\n", out)
+        self.assertIn("Flagi USE dla 1.0 (gentoo):\n\n    + doc\n  (-) test\n\n  + włączona   (-) zamaskowana\n", out)
+        self.assertIn("  ATOM  POTRZEBNA             ZAINSTALOWANA\n  a/b   budowanie, działanie  niezainstalowany\n", out)
+
+        code, _, err = run(["nosuch", "--offline"], lang=POLISH, resolve=lambda q: [], detect_arch=lambda: "amd64")
+        self.assertEqual((code, err), (1, "błąd: nie znaleziono pakietu 'nosuch'\n"))
+        with mock.patch.object(messages, "LANG", "pl"), redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as caught:
+                cli.parse_args(["--list-repos", "-u"])
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("użycie: eb", err.getvalue())
+        self.assertIn("błąd: --list-repos nie przyjmuje pakietu, -u ani -d", err.getvalue())
 
 
 if __name__ == "__main__":

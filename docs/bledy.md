@@ -18,6 +18,8 @@
 
 ## Komunikaty
 
+Poniżej wersje angielskie. Przy polskiej lokalizacji (zob. [uzycie.md](uzycie.md#język)) te same komunikaty są po polsku, np. `błąd: nie znaleziono pakietu 'nosuch'` zamiast `error: package 'nosuch' was not found`; kody wyjścia i strumienie są te same.
+
 Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` albo `warning:`.
 
 | Komunikat | Kiedy | Kod |
@@ -29,7 +31,6 @@ Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` al
 | `error: unknown architecture 'bogus'` | `--arch` spoza `profiles/arch.list` repozytorium `gentoo` | `1` |
 | `error: --all-repos needs ebuilds.info and cannot be combined with --offline` | podano jednocześnie `--all-repos` i `--offline` | `1` |
 | `error: a package is required (or --list-repos)` | nie podano ani pakietu, ani `--list-repos` (poprzedzone skrótem składni) | `1` |
-| `error: the package was given twice` | pakiet podano i pozycyjnie, i przez `-s` | `1` |
 | `error: --list-repos takes no package, -u or -d` | `--list-repos` razem z nazwą pakietu, `-u` albo `-d` | `1` |
 | `warning: ebuilds.info unavailable, showing local Portage tree only` | problem z ebuilds.info (szczegóły niżej); program działa dalej | — |
 | `Multiple packages found:` + lista | sama nazwa pasuje do kilku pakietów | `2` |
