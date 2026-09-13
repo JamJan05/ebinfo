@@ -7,6 +7,8 @@ name = "ebinfo"
 description = "Show which versions of a Gentoo package are available, installed and current"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dynamic = ["version"]
 # portage is deliberately missing: it is not on PyPI and comes from the system
 # (sys-apps/portage), which is why the install instructions keep the system

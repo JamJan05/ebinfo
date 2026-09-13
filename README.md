@@ -82,3 +82,7 @@ Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/i
 | [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
 | [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |
 | [docs/architektura.md](docs/architektura.md) | budowa programu i decyzje projektowe |
+
+## Licencja
+
+[MIT](LICENSE).
