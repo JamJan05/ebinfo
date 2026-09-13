@@ -3,7 +3,7 @@
 ## Składnia
 
 ```text
-eb PAKIET [-u] [-d] [-m] [--arch ARCH] [--all-repos | --offline]
+eb PAKIET [-u] [-d] [-m] [-l] [--arch ARCH] [--all-repos | --offline]
 eb --list-repos
 eb --version
 eb --help
@@ -18,6 +18,7 @@ eb --help
 | `-u`, `--use` | pod podsumowaniem pokazuje też flagi USE pakietu, zob. [Flagi USE](#flagi-use) |
 | `-d`, `--deps` | pod podsumowaniem pokazuje też zależności pakietu, zob. [Zależności](#zależności) |
 | `-m`, `--masks` | pod podsumowaniem pokazuje też, czemu każda wersja jest widoczna dla Portage albo nie, zob. [Maski i keywordy](#maski-i-keywordy) |
+| `-l`, `--licenses` | pod podsumowaniem pokazuje też licencje każdej wersji i czy są zaakceptowane, zob. [Licencje](#licencje) |
 | `--arch ARCH` | architektura, dla której oceniane są `KEYWORDS`; domyślnie `ARCH` z Portage (`portage.settings["ARCH"]`) |
 | `--all-repos` | pokazuje także wersje z overlayów znanych ebuilds.info, których nie masz skonfigurowanych |
 | `--offline` | nie używa sieci; tylko lokalne drzewo Portage |
@@ -27,7 +28,7 @@ eb --help
 
 Zasady łączenia opcji:
 
-- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. `--list-repos` z `-u`, `-d` albo `-m` też jest błędem.
+- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. `--list-repos` z `-u`, `-d`, `-m` albo `-l` też jest błędem.
 - **`--all-repos` z `--offline`:** to błąd, bo `--all-repos` potrzebuje ebuilds.info.
 - **`--arch`:** przyjmuje nazwy z `profiles/arch.list` repozytorium `gentoo`, np. `amd64`, `arm64`, `riscv`. Nieznana nazwa kończy się błędem.
 
@@ -196,6 +197,51 @@ Tylko ebuildy z lokalnego drzewa, w tej samej kolejności co tabela wersji (live
 Masks:          no ebuild in the local tree
 ```
 
+## Licencje
+
+Z `-l` pod podsumowaniem (po `-m`, przed `-u` i `-d`) pojawiają się dwie tabele:
+
+```text
+$ eb sys-kernel/linux-firmware -l --offline
+...
+Licenses of sys-kernel/linux-firmware (ACCEPT_LICENSE: @FREE):
+
+  VERSION   REPOSITORY  LICENSE                                        ACCEPTED  NOTE
+  20260910  gentoo      GPL-2 GPL-2+ BSD MIT (MPL-1.1 | GPL-2) linux-fw-redistributable  yes  linux-fw-redistributable accepted in package.license
+
+  LICENSE                   GROUPS                                              FILE
+  BSD                       @COPYFREE @GPL-COMPATIBLE @OSI-APPROVED-FREE        /var/db/repos/gentoo/licenses/BSD
+  GPL-2                     @FSF-APPROVED-OTHER @GPL-COMPATIBLE @OSI-APPROVED-FREE  /var/db/repos/gentoo/licenses/GPL-2
+  linux-fw-redistributable  @BINARY-REDISTRIBUTABLE                             /var/db/repos/gentoo/licenses/linux-fw-redistributable
+```
+
+### Pierwsza tabela: każda wersja
+
+| Kolumna | Zawartość |
+|---|---|
+| `LICENSE` | `LICENSE` ebuilda po rozwinięciu warunków `flaga? ( ... )` według flag USE obowiązujących dla tej wersji; grupa `\|\| ( A B )` jest zapisana jako `(A \| B)`, powtórzenia pominięte, `(none)` gdy pusta |
+| `ACCEPTED` | `yes`, gdy `ACCEPT_LICENSE` razem z `package.license` przyjmują wszystkie licencje tej wersji; inaczej `no` i Portage nie zainstaluje jej bez zmiany konfiguracji |
+| `NOTE` | `X not accepted` dla każdej nieprzyjętej licencji; `X accepted in package.license`, gdy wpis w `/etc/portage/package.license` przyjmuje ją dla tej wersji |
+
+Ocena jest ta sama, którą robi `emerge` (`LicenseManager.getMissingLicenses`), więc `no` tutaj oznacza `masked by: X license(s)` tam. Odblokowanie: wpis `kategoria/nazwa X` w `/etc/portage/package.license`.
+
+### Druga tabela: każda licencja
+
+Wszystkie nazwy licencji z pierwszej tabeli, alfabetycznie, każda raz:
+
+| Kolumna | Zawartość |
+|---|---|
+| `GROUPS` | grupy z `profiles/license_groups`, w których licencja jest wymieniona bezpośrednio, np. `@GPL-COMPATIBLE`; `(none)` dla licencji spoza grup (typowo EULA) |
+| `FILE` | pełna ścieżka do tekstu licencji: `licenses/NAZWA` w repozytorium ebuilda, a gdy overlay go nie ma, w którymkolwiek skonfigurowanym; `(no file)`, gdy nie ma nigdzie |
+
+Grupy zbiorcze (`@FREE`, `@FREE-SOFTWARE`, `@FSF-APPROVED`, `@OSI-APPROVED`) zawierają inne grupy, a nie pojedyncze licencje, więc rzadko pojawiają się w `GROUPS`; to, czy licencja mieści się w `@FREE`, mówi kolumna `ACCEPTED`.
+
+Gdy pakiet nie ma ebuilda w drzewie:
+
+```text
+Licenses:       no ebuild in the local tree
+```
+
 ## Flagi USE
 
 Z `-u` pod podsumowaniem pojawia się jeszcze jedna sekcja:
@@ -360,6 +406,7 @@ Nazwy pakietów, wersje, repozytoria, atomy i opisy flag USE (te pochodzą z drz
 | `USE flags of …`, `enabled`, `disabled`, `forced`, `masked` | `Flagi USE dla …`, `włączona`, `wyłączona`, `wymuszona`, `zamaskowana` |
 | `Dependencies of …`, `NEEDED`, `build`, `run`, `install`, `blocker`, `any of:` | `Zależności dla …`, `POTRZEBNA`, `budowanie`, `działanie`, `instalacja`, `bloker`, `jedna z:` |
 | `Masks and keywords of …`, `VISIBLE`, `NOTE`, `yes`, `no`, `masked in …`, `testing keyword …` | `Maski i keywordy dla …`, `WIDOCZNA`, `UWAGI`, `tak`, `nie`, `zamaskowana w …`, `keyword testowy …` |
+| `Licenses of …`, `LICENSE`, `ACCEPTED`, `GROUPS`, `FILE`, `… not accepted` | `Licencje dla …`, `LICENCJA`, `AKCEPTOWANA`, `GRUPY`, `PLIK`, `… nieakceptowana` |
 | `not installed`, `(does not match)`, `(blocked)` | `niezainstalowany`, `(nie pasuje)`, `(blokowana)` |
 | `error:`, `warning:` | `błąd:`, `ostrzeżenie:` |
 
@@ -386,6 +433,7 @@ Pełna lista jest w `eb/messages.py`. Dokumentacja podaje przykłady po angielsk
 | `VISIBLE`: `no` | czerwony |
 | keyword twojej architektury w `KEYWORDS`: stabilny, testowy, wykluczony | zielony, żółty, czerwony |
 | komentarz z `package.mask` | przygaszony |
+| `ACCEPTED` (`-l`): `yes`, `no` | zielony, czerwony |
 | zależność spełniona (`-d`): zainstalowana wersja | cyjan |
 | zależność niespełniona: `not installed` | czerwony |
 | zależność niespełniona: wersja `(does not match)`, bloker `(blocked)` | żółty |
@@ -565,7 +613,7 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 
 ## W skryptach
 
-- **Wynik** (tabela, sekcje `Masks and keywords`, `USE flags` i `Dependencies`, `--list-repos`) trafia na stdout.
+- **Wynik** (tabela, sekcje `Masks and keywords`, `Licenses`, `USE flags` i `Dependencies`, `--list-repos`) trafia na stdout.
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
 - **Język** zależy od lokalizacji; skrypt, który czyta wynik, powinien ustawić `LC_ALL=C`, żeby dostać angielski niezależnie od maszyny.

@@ -13,7 +13,7 @@
 
 ## Strumienie
 
-- **stdout:** wynik (nagłówek, tabela, podsumowanie, sekcje `Masks and keywords`, `USE flags` i `Dependencies`, `--list-repos`, `--version`, `--help`).
+- **stdout:** wynik (nagłówek, tabela, podsumowanie, sekcje `Masks and keywords`, `Licenses`, `USE flags` i `Dependencies`, `--list-repos`, `--version`, `--help`).
 - **stderr:** komunikaty `error:` i `warning:`, lista niejednoznacznych nazw oraz skrót składni przy złych argumentach.
 
 ## Komunikaty
@@ -31,7 +31,7 @@ Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` al
 | `error: unknown architecture 'bogus'` | `--arch` spoza `profiles/arch.list` repozytorium `gentoo` | `1` |
 | `error: --all-repos needs ebuilds.info and cannot be combined with --offline` | podano jednocześnie `--all-repos` i `--offline` | `1` |
 | `error: a package is required (or --list-repos)` | nie podano ani pakietu, ani `--list-repos` (poprzedzone skrótem składni) | `1` |
-| `error: --list-repos takes no package, -u, -d or -m` | `--list-repos` razem z nazwą pakietu, `-u`, `-d` albo `-m` | `1` |
+| `error: --list-repos takes no package, -u, -d, -m or -l` | `--list-repos` razem z nazwą pakietu, `-u`, `-d`, `-m` albo `-l` | `1` |
 | `warning: ebuilds.info unavailable, showing local Portage tree only` | problem z ebuilds.info (szczegóły niżej); program działa dalej | — |
 | `Multiple packages found:` + lista | sama nazwa pasuje do kilku pakietów | `2` |
 

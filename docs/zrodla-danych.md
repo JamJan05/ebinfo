@@ -87,6 +87,14 @@ Maski i keywordy (`-m`):
 - **Komentarz maski:** `getmaskingreason(cpv, settings=, portdb=, return_location=True, myrepo=)` daje tekst komentarza nad wpisem w `package.mask` i ścieżkę pliku; ścieżka w repozytorium jest skracana do `nazwa::profiles/package.mask`.
 - **Co odblokowano:** `settings._keywords_manager.getPKeywords(cpv, slot, repo, ACCEPT_KEYWORDS)` to keywordy przyjęte dla tej wersji w `package.accept_keywords`; `settings._mask_manager.getRawMaskAtom(cpv, slot, repo)` mówi, czy wersja jest w `package.mask` z pominięciem `package.unmask`, więc maska bez powodu w werdykcie oznacza odmaskowanie.
 
+Licencje (`-l`):
+
+- **Zapis:** `LICENSE` z `aux_get()`, zredukowany przez `use_reduce` do flag USE tej wersji (`setcpv()` na jednej kopii konfiguracji dla wszystkich wersji).
+- **Ocena:** `settings._license_manager.getMissingLicenses(cpv, use, license, slot, repo)`, ta sama funkcja, którą `emerge` maskuje pakiet przez licencję. `_getPkgAcceptLicense(cpv, slot, repo)` zwraca `ACCEPT_LICENSE` powiększone o wpisy z `package.license` dla tej wersji; nadwyżka ponad globalną listę to to, co użytkownik dopisał.
+- **Grupy:** `settings._license_manager._license_groups`, czyli `profiles/license_groups` ze wszystkich repozytoriów; wypisywane są grupy, w których nazwa licencji występuje bezpośrednio.
+- **Plik:** `licenses/NAZWA` w repozytorium ebuilda (`porttree.getRepositoryPath()`), a gdy go tam nie ma, w kolejnych skonfigurowanych repozytoriach.
+- **`ACCEPT_LICENSE` w nagłówku** jest czytane przed pierwszym `setcpv()`, bo po nim Portage zawęża tę zmienną do licencji pakietu.
+
 ebuilds.info ma własne endpointy flag USE i zależności (tabela niżej), ale `eb` z nich nie korzysta: stan flagi i spełnienie zależności zależą od lokalnej konfiguracji, którą zna tylko Portage.
 
 ## ebuilds.info

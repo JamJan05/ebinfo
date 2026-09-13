@@ -88,6 +88,23 @@ class Visibility:
 
 
 @dataclass(frozen=True)
+class License:
+    """One ebuild's LICENSE under the USE flags in effect for it."""
+
+    ebuild: Ebuild
+    text: str  # reduced: no USE conditionals left, || groups as (A | B)
+    missing: tuple  # licences neither ACCEPT_LICENSE nor package.license accepts
+    by_user: tuple  # licences package.license accepts for this version
+
+
+@dataclass(frozen=True)
+class LicenseReport:
+    accept_license: str
+    rows: tuple
+    licenses: tuple  # (name, groups, path) for every distinct licence named above
+
+
+@dataclass(frozen=True)
 class MaskReport:
     arch: str
     accept_keywords: str
@@ -460,3 +477,71 @@ def short_location(path):
         if location and path.startswith(location.rstrip("/") + "/"):
             return f"{name}::{path[len(location.rstrip('/')) + 1:]}"
     return path
+
+
+def licenses(cp):
+    """Every ebuild of CP in the tree with its LICENSE and whether this system
+    accepts it, plus the groups and text file of each licence. None without
+    any ebuild."""
+    port = _porttree()
+    accept = portage.settings["ACCEPT_LICENSE"]  # setcpv() below narrows it to the package
+    settings = portage.config(clone=portage.settings)
+    manager = settings._license_manager
+    accepted_globally = list(manager._accept_license)
+    rows, names = [], []
+    for cpv in port.cp_list(cp):
+        try:
+            keywords, slot, properties, text = port.aux_get(
+                cpv, ["KEYWORDS", "SLOT", "PROPERTIES", "LICENSE"], myrepo=cpv.repo
+            )
+        except KeyError:
+            continue
+        ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, cpv.repo, properties)
+        settings.setcpv(cpv, mydb=port)
+        use = settings["PORTAGE_USE"]
+        try:
+            tree = use_reduce(text, uselist=use.split(), opconvert=True)
+            flat = [name for name in use_reduce(text, uselist=use.split(), flat=True) if name != "||"]
+            missing = tuple(manager.getMissingLicenses(cpv, use, text, slot, cpv.repo))
+        except InvalidDependString:
+            tree, flat, missing = [text], [], ()
+        by_user = manager._getPkgAcceptLicense(cpv, slot, cpv.repo)[len(accepted_globally):]
+        by_user = tuple(dict.fromkeys(name for name in by_user if name in flat))
+        rows.append(License(ebuild, format_license(tree), missing, by_user))
+        names += [(name, cpv.repo) for name in flat]
+    if not rows:
+        return None
+
+    groups = manager._license_groups
+    known = {}
+    for name, repo in names:
+        known.setdefault(name, (name, tuple(sorted(g for g, members in groups.items() if name in members)), license_file(name, repo)))
+    return LicenseReport(accept, tuple(rows), tuple(known[name] for name in sorted(known)))
+
+
+def format_license(tree):
+    """A use_reduce() tree as text: items in order, each || group as (A | B),
+    repeats dropped."""
+    parts = []
+    for item in tree:
+        if isinstance(item, list):
+            if item and item[0] == "||":
+                text = "(" + " | ".join(format_license([x]) for x in item[1:]) + ")"
+            else:
+                text = format_license(item)
+        else:
+            text = item
+        if text and text not in parts:
+            parts.append(text)
+    return " ".join(parts)
+
+
+def license_file(name, repo):
+    """The licence text: licenses/NAME in the ebuild's repository, else in any
+    configured one (overlays lean on ::gentoo's), else ""."""
+    port = _porttree()
+    paths = [port.getRepositoryPath(repo)] + [path for _, path in repositories()]
+    for path in paths:
+        if path and os.path.isfile(f"{path}/licenses/{name}"):
+            return f"{path}/licenses/{name}"
+    return ""

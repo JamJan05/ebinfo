@@ -9,7 +9,8 @@
 - podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować,
 - z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji,
 - z `-d` także zależności: dla aktualnych flag USE, z informacją, co jest dla nich zainstalowane,
-- z `-m` także maski i keywordy: czemu Portage widzi daną wersję albo nie i co ją odblokowało.
+- z `-m` także maski i keywordy: czemu Portage widzi daną wersję albo nie i co ją odblokowało,
+- z `-l` także licencje każdej wersji: czy `ACCEPT_LICENSE` je przyjmuje, do jakich grup należą i gdzie jest ich tekst.
 
 Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty są po polsku, gdy język systemu jest polski (`LANG=pl_PL.UTF-8`), a po angielsku w każdym innym przypadku; `LC_ALL=C eb ...` wymusza angielski.
 
@@ -74,6 +75,23 @@ Masks and keywords of media-libs/gexiv2 (ACCEPT_KEYWORDS: amd64):
 
 `VISIBLE` mówi, czy `emerge` w ogóle bierze tę wersję pod uwagę. `NOTE` podaje, co ją zatrzymuje (keyword testowy, brak keyworda, `package.mask` z komentarzem, licencja) albo co ją przepuściło (`package.accept_keywords`, `package.unmask`). Keyword twojej architektury jest kolorowany: stabilny zielony, testowy żółty, wykluczony czerwony.
 
+### Licencje
+
+```text
+$ eb obsidian-bin -l --offline
+...
+Licenses of app-office/obsidian-bin (ACCEPT_LICENSE: @FREE):
+
+  VERSION  REPOSITORY    LICENSE        ACCEPTED  NOTE
+  1.13.7   overlay-nuda  Obsidian-EULA  yes       Obsidian-EULA accepted in package.license
+  1.13.6   overlay-nuda  Obsidian-EULA  no        Obsidian-EULA not accepted
+
+  LICENSE        GROUPS  FILE
+  Obsidian-EULA  (none)  /var/db/repos/overlay-nuda/licenses/Obsidian-EULA
+```
+
+`LICENSE` to zapis z ebuilda po rozwinięciu warunków USE, `ACCEPTED` mówi, czy `ACCEPT_LICENSE` i `package.license` go przyjmują. Druga tabela wymienia każdą licencję z grupami z `license_groups` i ścieżką do jej tekstu.
+
 ### Zależności
 
 ```text
@@ -103,7 +121,8 @@ eb -s github-cli                   # to samo; -s/--search nic nie robi, zostało
 eb github-cli -u                   # także flagi USE
 eb github-cli -d                   # także zależności
 eb github-cli -m                   # także maski i keywordy każdej wersji
-eb github-cli -udm                 # wszystko naraz (kolejność liter dowolna)
+eb github-cli -l                   # także licencje każdej wersji
+eb github-cli -udml                # wszystko naraz (kolejność liter dowolna)
 LC_ALL=C eb github-cli             # po angielsku, choć system jest po polsku
 eb github-cli --arch arm64         # statusy dla innej architektury
 eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
@@ -145,7 +164,7 @@ Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/i
 | Dokument | Zawartość |
 |---|---|
 | [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
-| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, maski i keywordy, flagi USE, zależności, kolory, przykłady |
+| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, maski i keywordy, licencje, flagi USE, zależności, kolory, przykłady |
 | [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
 | [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
 | [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |

@@ -13,7 +13,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from eb import cli, local, messages
-from eb.local import Dependency, DepReport, Ebuild, MaskReport, UseFlag, UseReport, Visibility
+from eb.local import Dependency, DepReport, Ebuild, License, LicenseReport, MaskReport, UseFlag, UseReport, Visibility
 
 
 def ebuild(version, keywords="amd64", repo="gentoo", slot="0", properties=""):
@@ -662,7 +662,7 @@ class Masks(unittest.TestCase):
         """A package with no ebuild in the tree still gets every asked-for
         section, each saying so."""
         code, out, _ = run(
-            ["x/y", "--offline", "-udm"],
+            ["x/y", "--offline", "-udml"],
             resolve=lambda q: [q],
             detect_arch=lambda: "amd64",
             installed=lambda cp: [ebuild("1.0")],
@@ -670,13 +670,102 @@ class Masks(unittest.TestCase):
             use_flags=lambda cp: None,
             dependencies=lambda cp: None,
             visibility=lambda cp: None,
+            licenses=lambda cp: None,
         )
         self.assertEqual(code, 0)
         self.assertTrue(
             out.endswith(
                 "\nMasks:          no ebuild in the local tree\n"
+                "\nLicenses:       no ebuild in the local tree\n"
                 "\nUSE flags:      no ebuild in the local tree and not installed\n"
                 "\nDependencies:   no ebuild in the local tree and not installed\n"
+            ),
+            out,
+        )
+
+
+class Licenses(unittest.TestCase):
+    """The licences section of -l, with local.licenses replaced by a ready report."""
+
+    def row(self, version, text, missing=(), by_user=(), repo="gentoo"):
+        return License(ebuild(version, repo=repo), text, tuple(missing), tuple(by_user))
+
+    def section(self, report):
+        return cli.licenses_section("x/y", report, cli.Style(io.StringIO()))
+
+    def test_layout(self):
+        report = LicenseReport(
+            "@FREE",
+            (
+                self.row("1.0", "MIT (MPL-1.1 | GPL-2)"),
+                self.row("2.0", "EULA", missing=["EULA"], repo="guru"),
+                self.row("3.0", "EULA MIT", by_user=["EULA"]),
+                self.row("9999", ""),
+            ),
+            (
+                ("EULA", (), ""),
+                ("GPL-2", ("GPL-COMPATIBLE", "OSI-APPROVED-FREE"), "/var/db/repos/gentoo/licenses/GPL-2"),
+                ("MIT", ("COPYFREE",), "/var/db/repos/gentoo/licenses/MIT"),
+            ),
+        )
+        self.assertEqual(
+            self.section(report),
+            [
+                "Licenses of x/y (ACCEPT_LICENSE: @FREE):",
+                "",
+                "  VERSION  REPOSITORY  LICENSE                ACCEPTED  NOTE",
+                "  9999     gentoo      (none)                 yes",
+                "  3.0      gentoo      EULA MIT               yes       EULA accepted in package.license",
+                "  2.0      guru        EULA                   no        EULA not accepted",
+                "  1.0      gentoo      MIT (MPL-1.1 | GPL-2)  yes",
+                "",
+                "  LICENSE  GROUPS                              FILE",
+                "  EULA     (none)                              (no file)",
+                "  GPL-2    @GPL-COMPATIBLE @OSI-APPROVED-FREE  /var/db/repos/gentoo/licenses/GPL-2",
+                "  MIT      @COPYFREE                           /var/db/repos/gentoo/licenses/MIT",
+            ],
+        )
+
+    def test_colours(self):
+        stream = io.StringIO()
+        stream.isatty = lambda: True
+        report = LicenseReport("@FREE", (self.row("1.0", "MIT"), self.row("2.0", "EULA", missing=["EULA"])), ())
+        with mock.patch.dict("os.environ", {"NO_COLOR": ""}):
+            lines = cli.licenses_section("x/y", report, cli.Style(stream))
+        self.assertIn("\033[31mno\033[0m", lines[3])
+        self.assertIn("\033[32myes\033[0m", lines[4])
+
+    def test_nothing(self):
+        self.assertEqual(self.section(None), ["Licenses:       no ebuild in the local tree"])
+
+    def test_format_license(self):
+        self.assertEqual(local.format_license(["MIT", "BSD", "MIT"]), "MIT BSD")
+        self.assertEqual(local.format_license(["GPL-2", ["||", "MPL-1.1", "GPL-2"]]), "GPL-2 (MPL-1.1 | GPL-2)")
+        self.assertEqual(local.format_license(["A", ["B", "C"]]), "A B C")
+        self.assertEqual(local.format_license([]), "")
+
+    def test_end_to_end(self):
+        report = LicenseReport("@FREE", (self.row("2.96.0", "MIT"),), (("MIT", ("COPYFREE",), "/var/db/repos/gentoo/licenses/MIT"),))
+        code, out, err = run(
+            ["github-cli", "--offline", "-l"],
+            resolve=lambda q: ["dev-util/github-cli"],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [ebuild("2.96.0")],
+            available=lambda cp: [ebuild("2.96.0")],
+            licenses=lambda cp: report,
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(
+            out.endswith(
+                "Status:         up to date\n"
+                "\n"
+                "Licenses of dev-util/github-cli (ACCEPT_LICENSE: @FREE):\n"
+                "\n"
+                "  VERSION  REPOSITORY  LICENSE  ACCEPTED  NOTE\n"
+                "  2.96.0   gentoo      MIT      yes\n"
+                "\n"
+                "  LICENSE  GROUPS     FILE\n"
+                "  MIT      @COPYFREE  /var/db/repos/gentoo/licenses/MIT\n"
             ),
             out,
         )
@@ -704,10 +793,10 @@ class Arguments(unittest.TestCase):
         args = self.parse(["-ud", "foo"])[0]
         self.assertEqual((args.use, args.deps), (True, True))
         # -s takes no value, so it can sit anywhere in a bundle.
-        for argv in (["-usdm", "foo"], ["-dmus", "foo"], ["-sud", "-m", "foo"], ["foo", "-udsm"]):
+        for argv in (["-usdml", "foo"], ["-ldmus", "foo"], ["-sud", "-ml", "foo"], ["foo", "-udslm"]):
             with self.subTest(argv=argv):
                 args = self.parse(argv)[0]
-                self.assertEqual((args.package, args.use, args.deps, args.masks), ("foo", True, True, True))
+                self.assertEqual((args.package, args.use, args.deps, args.masks, args.licenses), ("foo", True, True, True, True))
 
     def test_errors_exit_1(self):
         for argv, text in [
@@ -717,6 +806,7 @@ class Arguments(unittest.TestCase):
             (["--list-repos", "-u"], "takes no package"),
             (["--list-repos", "-d"], "takes no package"),
             (["--list-repos", "-m"], "takes no package"),
+            (["--list-repos", "-l"], "takes no package"),
             (["a", "--offline", "--all-repos"], "cannot be combined"),
             (["--bogus"], "unrecognized"),
         ]:
@@ -794,7 +884,7 @@ class Polish(unittest.TestCase):
                 cli.parse_args(["--list-repos", "-u"])
         self.assertEqual(caught.exception.code, 1)
         self.assertIn("użycie: eb", err.getvalue())
-        self.assertIn("błąd: --list-repos nie przyjmuje pakietu, -u, -d ani -m", err.getvalue())
+        self.assertIn("błąd: --list-repos nie przyjmuje pakietu, -u, -d, -m ani -l", err.getvalue())
 
 
 if __name__ == "__main__":

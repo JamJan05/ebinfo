@@ -1,3 +1,3 @@
 """eb: which versions of a Gentoo package are available, installed and current."""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

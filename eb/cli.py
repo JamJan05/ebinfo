@@ -24,7 +24,7 @@ NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9+_-]*$")
 COLUMNS = ("VERSION", "SLOT", "STATUS", "REPOSITORY", "INFO")
 GAP = 2  # spaces between columns
 MARK = "* "  # gutter in front of an installed row; other rows get blanks
-LABELS = ("Installed", "Newer upstream", "Latest stable", "Latest testing", "Status", "Update", "USE flags", "Dependencies", "Masks")
+LABELS = ("Installed", "Newer upstream", "Latest stable", "Latest testing", "Status", "Update", "USE flags", "Dependencies", "Masks", "Licenses")
 
 STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "unsupported": "dim"}
 USE_COLORS = {True: "red", False: "blue"}  # enabled, disabled: the colours emerge uses
@@ -36,6 +36,8 @@ DEP_COLUMNS = ("ATOM", "NEEDED", "INSTALLED")
 DEP_WORDS = (("BD", "build"), ("RP", "run"), ("I", "install"))
 DEP_ANY = "any of:"
 MASK_COLUMNS = ("VERSION", "REPOSITORY", "KEYWORDS", "VISIBLE", "NOTE")
+LICENSE_COLUMNS = ("VERSION", "REPOSITORY", "LICENSE", "ACCEPTED", "NOTE")
+LICENSE_DETAILS = ("LICENSE", "GROUPS", "FILE")
 USE_LEGEND = {"+": "+ enabled", "-": "- disabled", "(+)": "(+) forced", "(-)": "(-) masked", "*": "* differs from the installed build"}
 
 EXAMPLES = (
@@ -44,6 +46,7 @@ EXAMPLES = (
     ("eb github-cli -u", "also the USE flags, as emerge would build it now"),
     ("eb github-cli -d", "also the dependencies, and what is installed for them"),
     ("eb github-cli -m", "also the masks and keywords of every version"),
+    ("eb github-cli -l", "also the licences of every version"),
     ("eb github-cli --arch arm64", "judge KEYWORDS for another architecture"),
     ("eb github-cli --all-repos", "also overlays not configured here (via ebuilds.info)"),
     ("eb github-cli --offline", "the local Portage tree only, no network"),
@@ -161,6 +164,10 @@ def parse_args(argv):
         help=t("also show why each version is visible to Portage or not: KEYWORDS, masks, what you accepted"),
     )
     parser.add_argument(
+        "-l", "--licenses", action="store_true",
+        help=t("also show the licences of every version and whether ACCEPT_LICENSE accepts them"),
+    )
+    parser.add_argument(
         "--list-repos", action="store_true", help=t("list the repositories Portage has configured")
     )
     parser.add_argument(
@@ -177,8 +184,8 @@ def parse_args(argv):
     parser.add_argument("-V", "--version", action="version", version=f"eb {__version__}")
 
     args = parser.parse_args(argv)
-    if args.list_repos and (args.package or args.use or args.deps or args.masks):
-        parser.error(t("--list-repos takes no package, -u, -d or -m"))
+    if args.list_repos and (args.package or args.use or args.deps or args.masks or args.licenses):
+        parser.error(t("--list-repos takes no package, -u, -d, -m or -l"))
     if not args.list_repos and not args.package:
         parser.error(t("a package is required (or --list-repos)"))
     if args.offline and args.all_repos:
@@ -225,13 +232,13 @@ def search(args):
 
     remote = None if args.offline else Remote()
     try:
-        return report(query, arch, args.all_repos, remote, args.use, args.deps, args.masks)
+        return report(query, arch, args.all_repos, remote, args.use, args.deps, args.masks, args.licenses)
     finally:
         if remote is not None:
             remote.close()
 
 
-def report(query, arch, all_repos, remote, use=False, deps=False, masks=False):
+def report(query, arch, all_repos, remote, use=False, deps=False, masks=False, licenses=False):
     matches = local.resolve(query)
     if not matches and remote is not None:
         if "/" in query:
@@ -266,6 +273,7 @@ def report(query, arch, all_repos, remote, use=False, deps=False, masks=False):
         (local.use_flags(cp) or False) if use else None,
         (local.dependencies(cp) or False) if deps else None,
         (local.visibility(cp) or False) if masks else None,
+        (local.licenses(cp) or False) if licenses else None,
     )
     return EXIT_OK
 
@@ -356,10 +364,10 @@ def newer(a, b):
     return a is not None and local.vercmp(a, b) > 0
 
 
-def render(cp, arch, installed, rows, use=None, deps=None, masks=None):
-    """USE is a UseReport, DEPS a DepReport, MASKS a MaskReport; None for a
-    section not asked for, and False for one asked for that has nothing to
-    describe."""
+def render(cp, arch, installed, rows, use=None, deps=None, masks=None, licenses=None):
+    """USE is a UseReport, DEPS a DepReport, MASKS a MaskReport, LICENSES a
+    LicenseReport; None for a section not asked for, and False for one asked
+    for that has nothing to describe."""
     style = Style(sys.stdout)
     out = ["", f"{style(cp, 'bold')} ({arch})", ""]
     out += table(rows, style)
@@ -367,6 +375,8 @@ def render(cp, arch, installed, rows, use=None, deps=None, masks=None):
     out += summary(installed, rows, style)
     if masks is not None:
         out += [""] + masks_section(cp, masks, style)
+    if licenses is not None:
+        out += [""] + licenses_section(cp, licenses, style)
     if use is not None:
         # Wrapped to the terminal; a pipe or file gets every description whole.
         width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
@@ -692,3 +702,43 @@ def paint_keywords(keywords, arch, style):
         return word
 
     return " ".join(paint(word) for word in keywords.split(" "))
+
+
+def licenses_section(cp, report, style):
+    """Every ebuild of the tree with its LICENSE and whether this system
+    accepts it, then every licence named with its groups and text file."""
+    if not report:
+        return [field("Licenses", t("no ebuild in the local tree"))]
+
+    rows = sorted(report.rows, key=lambda r: r.ebuild.repo.lower())
+    rows.sort(key=lambda r: local.version_key(r.ebuild.version), reverse=True)
+    rows.sort(key=lambda r: not local.is_live(r.ebuild))
+    cells = [
+        (r.ebuild.version, r.ebuild.repo, r.text or t("(none)"), t("no") if r.missing else t("yes"), license_note(r))
+        for r in rows
+    ]
+    out = [style(t("Licenses of {} (ACCEPT_LICENSE: {}):").format(cp, report.accept_license), "bold"), ""]
+    out += grid([t(c) for c in LICENSE_COLUMNS], cells, [[None, None, None, "red" if r.missing else "green", None] for r in rows], style)
+
+    details = [(name, " ".join(f"@{g}" for g in groups) or t("(none)"), path or t("(no file)")) for name, groups, path in report.licenses]
+    if details:
+        out += [""] + grid([t(c) for c in LICENSE_DETAILS], details, [[None] * 3] * len(details), style)
+    return out
+
+
+def license_note(row):
+    notes = [t("{} not accepted").format(name) for name in row.missing]
+    notes += [t("{} accepted in package.license").format(name) for name in row.by_user]
+    return "; ".join(notes)
+
+
+def grid(titles, cells, colors, style):
+    """A small table: a bold header, then one line per row of CELLS, coloured
+    per cell by COLORS, columns as wide as their longest value."""
+    widths = [max([len(title)] + [len(c[i]) for c in cells]) for i, title in enumerate(titles)]
+
+    def line(values, paint):
+        parts = [style(v, c) + " " * (w - len(v) + GAP) for v, c, w in zip(values, paint, widths)]
+        return (USE_INDENT + "".join(parts)).rstrip()
+
+    return [style(line(titles, [None] * len(titles)), "bold")] + [line(v, c) for v, c in zip(cells, colors)]
