@@ -62,7 +62,7 @@ httpx
 
 **Flaga USE** (tylko z `-u`): nazwa, czy włączona, czy wymuszona albo zamaskowana przez profil, jej stan w zainstalowanej wersji tego slotu (albo brak), opis i grupa `USE_EXPAND` (pusta dla zwykłej flagi). **Raport USE** to ebuild, którego dotyczą, znacznik „tylko zainstalowany, bez ebuilda” i lista flag.
 
-**Zależność** (tylko z `-d`): atom z rozwiniętymi warunkami USE, litery rodzaju (`B`, `D`, `R`, `P`, `I`), zainstalowane wersje spełniające atom, wszystkie zainstalowane wersje tego pakietu, czy to bloker i numer grupy `||` (albo brak). **Raport zależności** to ebuild, ten sam znacznik i lista zależności (albo brak listy, gdy zapisu nie da się sparsować).
+**Zależność** (tylko z `-d`): atom z rozwiniętymi warunkami USE, litery zmiennych, z których pochodzi (`B`, `D`, `R`, `P`, `I` dla `BDEPEND`... `IDEPEND`; wydruk skleja je w `build`, `run`, `install`), zainstalowane wersje spełniające atom, wszystkie zainstalowane wersje tego pakietu, czy to bloker i numer grupy `||` (albo brak). **Raport zależności** to ebuild, ten sam znacznik i lista zależności (albo brak listy, gdy zapisu nie da się sparsować).
 
 **Cel** (`Target` w `local.py`) to wspólny punkt wyjścia obu raportów: wybrany ebuild, baza, z której pochodzi (drzewo albo zainstalowane pakiety), i flagi USE obowiązujące dla niego.
 
@@ -152,7 +152,7 @@ Poniższe punkty doprecyzowują specyfikację albo z niej wynikają. Każdy ma u
     Użytkownik Gentoo zna ten zapis z `emerge -pv`. Niebieski jest jasny (`94`), bo zwykły `34` bywa nieczytelny na ciemnym tle. Grupy `USE_EXPAND_HIDDEN` są pomijane z tego samego powodu co w `emerge`: to flagi wymuszone przez profil, które tylko zaciemniają listę.
 
 20. **Zależności tylko dla obowiązujących flag USE, bez rekurencji.**
-    Pełny zapis z warunkami `flaga? ( ... )` jest nieczytelny i w większości nie dotyczy tego systemu, a rozwiązywanie zależności rekurencyjnie to praca `emerge`. `eb` pokazuje jeden poziom: co ten ebuild wymaga i czy to jest zainstalowane. Jeden atom w kilku zmiennych `*DEPEND` daje jeden wiersz z kilkoma literami, bo lista `DEPEND` i `RDEPEND` w typowym pakiecie prawie się pokrywa.
+    Pełny zapis z warunkami `flaga? ( ... )` jest nieczytelny i w większości nie dotyczy tego systemu, a rozwiązywanie zależności rekurencyjnie to praca `emerge`. `eb` pokazuje jeden poziom: co ten ebuild wymaga i czy to jest zainstalowane. Jeden atom w kilku zmiennych `*DEPEND` daje jeden wiersz, bo lista `DEPEND` i `RDEPEND` w typowym pakiecie prawie się pokrywa. Pięć zmiennych jest sklejonych w trzy słowa (`build`, `run`, `install`): pierwsza wersja z literami `BDRPI` w stałych pozycjach i legendą wyglądała jak rozjechana kolumna i wymagała objaśnienia, a różnica między `BDEPEND` a `DEPEND` ma znaczenie tylko przy cross-kompilacji.
 
 ## Czego `eb` celowo nie robi
 

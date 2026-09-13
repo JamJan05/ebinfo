@@ -471,20 +471,25 @@ class Dependencies(unittest.TestCase):
             [
                 "Dependencies of 3.14.7 (gentoo):",
                 "",
-                "  ATOM                                 KIND   INSTALLED",
-                "  app-arch/bzip2:=                      DR    1.0.8-r5",
+                "  ATOM                                 NEEDED      INSTALLED",
+                "  app-arch/bzip2:=                     build, run  1.0.8-r5",
                 "  any of:",
-                "    >=dev-build/autoconf-2.73:2.73     B      2.72-r7 (does not match)",
-                "    >=dev-build/autoconf-2.72-r1:2.72  B      2.72-r7",
-                "  dev-libs/libffi:=                     DR    3.4 (does not match)",
-                "  dev-python/ensurepip-pip                P   not installed",
-                "  virtual/pkgconfig                    B      3",
-                "  !app-arch/hardlink                     R    1.3 (blocked)",
-                "  !<sys-apps/shadow-4.7-r2               R    none",
-                "",
-                "  B build tools (BDEPEND)   D build (DEPEND)   R runtime (RDEPEND)   P after merge (PDEPEND)   ! blocker",
+                "    >=dev-build/autoconf-2.73:2.73     build       2.72-r7 (does not match)",
+                "    >=dev-build/autoconf-2.72-r1:2.72  build       2.72-r7",
+                "  dev-libs/libffi:=                    build, run  3.4 (does not match)",
+                "  dev-python/ensurepip-pip             run         not installed",
+                "  virtual/pkgconfig                    build       3",
+                "  !app-arch/hardlink                   blocker     1.3 (blocked)",
+                "  !<sys-apps/shadow-4.7-r2             blocker     none",
             ],
         )
+
+    def test_needed(self):
+        self.assertEqual(cli.needed(self.dep("a/b", "B")), "build")
+        self.assertEqual(cli.needed(self.dep("a/b", "DR")), "build, run")
+        self.assertEqual(cli.needed(self.dep("a/b", "BDRPI")), "build, run, install")
+        self.assertEqual(cli.needed(self.dep("a/b", "P")), "run")
+        self.assertEqual(cli.needed(self.dep("!a/b", "R", blocker=True)), "blocker")
 
     def test_colours(self):
         met = self.dep("a/b", "R", ["1"])
@@ -544,10 +549,8 @@ class Dependencies(unittest.TestCase):
                 "\n"
                 "Dependencies of 2.96.0 (gentoo):\n"
                 "\n"
-                "  ATOM         KIND   INSTALLED\n"
-                "  dev-lang/go  B      1.25\n"
-                "\n"
-                "  B build tools (BDEPEND)\n"
+                "  ATOM         NEEDED  INSTALLED\n"
+                "  dev-lang/go  build   1.25\n"
             ),
             out,
         )

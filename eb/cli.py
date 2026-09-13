@@ -29,11 +29,10 @@ STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "uns
 USE_COLORS = {True: "red", False: "blue"}  # enabled, disabled: the colours emerge uses
 USE_INDENT = "  "
 USE_SIGNS = {(True, False): "+", (False, False): "-", (True, True): "(+)", (False, True): "(-)"}
-DEP_COLUMNS = ("ATOM", "KIND", "INSTALLED")
-DEP_LEGEND = {
-    "B": "B build tools (BDEPEND)", "D": "D build (DEPEND)", "R": "R runtime (RDEPEND)",
-    "P": "P after merge (PDEPEND)", "I": "I install (IDEPEND)", "!": "! blocker",
-}
+DEP_COLUMNS = ("ATOM", "NEEDED", "INSTALLED")
+# BDEPEND and DEPEND both mean "to build it", RDEPEND and PDEPEND "to run it"
+# (PDEPEND may merely be merged later), IDEPEND "while installing it".
+DEP_WORDS = (("BD", "build"), ("RP", "run"), ("I", "install"))
 DEP_ANY = "any of:"
 USE_LEGEND = {"+": "+ enabled", "-": "- disabled", "(+)": "(+) forced", "(-)": "(-) masked", "*": "* differs from the installed build"}
 
@@ -526,8 +525,8 @@ def describe_target(report):
 
 def deps_section(report, style):
     """The dependencies below the summary, one row each: the atom, when it is
-    needed (letters), and what is installed for it. The members of a || group
-    stay together under an 'any of:' line; blockers come last."""
+    needed, and what is installed for it. The members of a || group stay
+    together under an 'any of:' line; blockers come last."""
     if not report:
         return [field("Dependencies", "no ebuild in the local tree and not installed")]
     what = describe_target(report)
@@ -540,8 +539,7 @@ def deps_section(report, style):
     satisfied = {d.choice for d in deps if d.choice is not None and d.satisfied}
     cells = []
     for dep in deps:
-        kind = "".join(letter if letter in dep.kinds else " " for letter, _ in local.DEP_KINDS)
-        cells.append((dep.atom, kind, installed_for(dep, dep.choice in satisfied)))
+        cells.append((dep.atom, needed(dep), installed_for(dep, dep.choice in satisfied)))
 
     member = USE_INDENT + "  "  # the members of a group sit under their 'any of:'
     prefixes = [member if d.choice is not None else USE_INDENT for d in deps]
@@ -565,10 +563,14 @@ def deps_section(report, style):
             out.append(USE_INDENT + DEP_ANY)
         group = dep.choice
         out.append(line((atom, kind, text), (None, None, color), prefix))
-
-    used = {letter for d in deps for letter in d.kinds} | ({"!"} if any(d.blocker for d in deps) else set())
-    out += ["", USE_INDENT + "   ".join(text for key, text in DEP_LEGEND.items() if key in used)]
     return out
+
+
+def needed(dep):
+    """The NEEDED column: build, run, install (any of them, comma-separated), or blocker."""
+    if dep.blocker:
+        return "blocker"
+    return ", ".join(word for letters, word in DEP_WORDS if set(letters) & set(dep.kinds))
 
 
 def order_deps(deps):

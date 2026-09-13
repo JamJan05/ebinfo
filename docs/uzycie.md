@@ -225,18 +225,16 @@ Status:         up to date
 
 Dependencies of 3.14.7 (gentoo):             <- ten sam ebuild co przy -u
 
-  ATOM                                 KIND   INSTALLED
-  app-arch/bzip2:=                      DR    1.0.8-r5
-  any of:                                    <- grupa || ( ... ): wystarczy jedna z nich
-    >=dev-build/autoconf-2.73:2.73     B      2.72-r7 (does not match)
-    >=dev-build/autoconf-2.72-r1:2.72  B      2.72-r7
-  dev-libs/libffi:=                     DR    3.5.2
-  dev-python/ensurepip-pip                P   not installed
-  sys-libs/gdbm:=[berkdb]               DR    1.26
-  virtual/pkgconfig                    B      3
-  !<sys-apps/shadow-4.7-r2               R    none         <- bloker
-
-  B build tools (BDEPEND)   D build (DEPEND)   R runtime (RDEPEND)   P after merge (PDEPEND)   ! blocker
+  ATOM                                 NEEDED      INSTALLED
+  app-arch/bzip2:=                     build, run  1.0.8-r5
+  any of:                                          <- grupa || ( ... ): wystarczy jedna z nich
+    >=dev-build/autoconf-2.73:2.73     build       2.72-r7 (does not match)
+    >=dev-build/autoconf-2.72-r1:2.72  build       2.72-r7
+  dev-libs/libffi:=                    build, run  3.5.2
+  dev-python/ensurepip-pip             run         not installed
+  sys-libs/gdbm:=[berkdb]              build, run  1.26
+  virtual/pkgconfig                    build       3
+  !<sys-apps/shadow-4.7-r2             blocker     none      <- bloker
 ```
 
 ### Której wersji i jakich flag dotyczą
@@ -248,18 +246,17 @@ Tego samego ebuilda co `-u`: tego, który `emerge` zainstalowałby teraz, albo z
 | Kolumna | Zawartość |
 |---|---|
 | `ATOM` | zależność tak, jak zapisano ją w ebuildzie: z operatorem wersji, slotem i flagami USE |
-| `KIND` | kiedy zależność jest potrzebna; litery w stałych pozycjach `BDRPI`, objaśnione w legendzie na końcu |
-| `INSTALLED` | co jest zainstalowane dla tej zależności (tabela niżej) |
+| `NEEDED` | do czego zależność jest potrzebna (tabela niżej) |
+| `INSTALLED` | co jest zainstalowane dla tej zależności (tabela dalej) |
 
-| Litera | Zmienna | Znaczenie |
+| Wartość | Zmienne ebuilda | Znaczenie |
 |---|---|---|
-| `B` | `BDEPEND` | narzędzia potrzebne podczas budowania, uruchamiane na maszynie budującej |
-| `D` | `DEPEND` | biblioteki i nagłówki potrzebne podczas budowania |
-| `R` | `RDEPEND` | potrzebne do działania |
-| `P` | `PDEPEND` | instalowane po pakiecie |
-| `I` | `IDEPEND` | potrzebne podczas instalacji (`pkg_postinst`) |
+| `build` | `BDEPEND`, `DEPEND` | potrzebne, żeby pakiet zbudować: narzędzia, biblioteki, nagłówki |
+| `run` | `RDEPEND`, `PDEPEND` | potrzebne, żeby pakiet działał (`PDEPEND` może zostać zainstalowane dopiero po nim) |
+| `install` | `IDEPEND` | potrzebne podczas instalacji, np. w `pkg_postinst` |
+| `blocker` | atom z `!` | pakiet, który nie może być zainstalowany razem z tym |
 
-Ten sam atom w kilku zmiennych to jeden wiersz z kilkoma literami: `DR` to zależność i do budowania, i do działania.
+Ten sam atom w kilku zmiennych to jeden wiersz z kilkoma słowami: `build, run` to zależność i do budowania, i do działania. Rozróżnienia `BDEPEND` od `DEPEND` i `RDEPEND` od `PDEPEND` `eb` nie pokazuje; kto go potrzebuje, zajrzy do ebuilda.
 
 ### Wartości w kolumnie `INSTALLED`
 

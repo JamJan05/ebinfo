@@ -63,20 +63,18 @@ $ eb dev-lang/python -d --offline
 ...
 Dependencies of 3.14.7 (gentoo):
 
-  ATOM                                 KIND   INSTALLED
-  app-arch/bzip2:=                      DR    1.0.8-r5
+  ATOM                                 NEEDED      INSTALLED
+  app-arch/bzip2:=                     build, run  1.0.8-r5
   any of:
-    >=dev-build/autoconf-2.73:2.73     B      2.72-r7 (does not match)
-    >=dev-build/autoconf-2.72-r1:2.72  B      2.72-r7
-  dev-libs/libffi:=                     DR    3.5.2
-  dev-python/ensurepip-pip                P   not installed
-  virtual/pkgconfig                    B      3
-  !<sys-apps/shadow-4.7-r2               R    none
-
-  B build tools (BDEPEND)   D build (DEPEND)   R runtime (RDEPEND)   P after merge (PDEPEND)   ! blocker
+    >=dev-build/autoconf-2.73:2.73     build       2.72-r7 (does not match)
+    >=dev-build/autoconf-2.72-r1:2.72  build       2.72-r7
+  dev-libs/libffi:=                    build, run  3.5.2
+  dev-python/ensurepip-pip             run         not installed
+  virtual/pkgconfig                    build       3
+  !<sys-apps/shadow-4.7-r2             blocker     none
 ```
 
-Zależności są policzone dla flag USE, które obowiązują teraz, więc warunki `flaga? ( ... )` są już rozwinięte. Kolumna `INSTALLED` mówi, czy zależność jest spełniona: zainstalowana wersja (cyjan), wersja, która nie pasuje do atomu (żółty), albo `not installed` (czerwony).
+Zależności są policzone dla flag USE, które obowiązują teraz, więc warunki `flaga? ( ... )` są już rozwinięte. `NEEDED` mówi, do czego zależność jest potrzebna: do zbudowania, do działania albo podczas instalacji. `INSTALLED` mówi, czy zależność jest spełniona: zainstalowana wersja (cyjan), wersja, która nie pasuje do atomu (żółty), albo `not installed` (czerwony).
 
 ## Użycie
 
