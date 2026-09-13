@@ -13,7 +13,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from eb import cli, local, messages
-from eb.local import Dependency, DepReport, Ebuild, UseFlag, UseReport
+from eb.local import Dependency, DepReport, Ebuild, MaskReport, UseFlag, UseReport, Visibility
 
 
 def ebuild(version, keywords="amd64", repo="gentoo", slot="0", properties=""):
@@ -576,6 +576,112 @@ class Dependencies(unittest.TestCase):
         self.assertTrue(out.endswith("USE flags:      none for 1.0 (gentoo)\n\nDependencies:   none for 1.0 (gentoo)\n"), out)
 
 
+class Masks(unittest.TestCase):
+    """The masks section of -m, with local.visibility replaced by a ready report."""
+
+    def row(self, version, keywords, visible, reasons=(), accepted=(), unmasked=False, repo="gentoo"):
+        return Visibility(ebuild(version, keywords, repo=repo), visible, tuple(reasons), tuple(accepted), unmasked)
+
+    def section(self, report, cp="x/y"):
+        return cli.masks_section(cp, report, cli.Style(io.StringIO()))
+
+    def test_layout(self):
+        comment = "# Someone <someone@gentoo.org> (2026-09-06)\n# Needs fixes, bug #1"
+        report = MaskReport("amd64", "amd64", (
+            self.row("0.14.7", "~alpha amd64 x86", True),
+            self.row("0.16.2", "~amd64 ~x86", False, [("mask", comment, "gentoo::profiles/package.mask"), ("keyword", "~amd64 keyword", "")]),
+            self.row("9999", "", False, [("keyword", "missing keyword", "")]),
+            self.row("0.15.0", "~amd64", True, accepted=["~amd64"], repo="guru"),
+            self.row("0.13.0", "-* amd64", True, unmasked=True),
+            self.row("0.12.0", "-amd64 x86", False, [("keyword", "-amd64 keyword", "")]),
+            self.row("0.11.0", "amd64", False, [("license", "EULA", ""), ("eapi", "9", "")]),
+        ))
+        self.assertEqual(
+            self.section(report),
+            [
+                "Masks and keywords of x/y (ACCEPT_KEYWORDS: amd64):",
+                "",
+                "  VERSION  REPOSITORY  KEYWORDS          VISIBLE  NOTE",
+                "  9999     gentoo      (none)            no       no keyword for amd64",
+                "  0.16.2   gentoo      ~amd64 ~x86       no       masked in gentoo::profiles/package.mask; testing keyword ~amd64",
+                "    # Someone <someone@gentoo.org> (2026-09-06)",
+                "    # Needs fixes, bug #1",
+                "  0.15.0   guru        ~amd64            yes      ~amd64 accepted in package.accept_keywords",
+                "  0.14.7   gentoo      ~alpha amd64 x86  yes",
+                "  0.13.0   gentoo      -* amd64          yes      unmasked in package.unmask",
+                "  0.12.0   gentoo      -amd64 x86        no       keyword -amd64",
+                "  0.11.0   gentoo      amd64             no       license EULA not accepted; EAPI 9 not supported",
+            ],
+        )
+
+    def test_colours(self):
+        stream = io.StringIO()
+        stream.isatty = lambda: True
+        style = cli.Style(stream)
+        with mock.patch.dict("os.environ", {"NO_COLOR": ""}):
+            self.assertEqual(cli.paint_keywords("~alpha amd64 ~x86", "amd64", style), "~alpha \033[32mamd64\033[0m ~x86")
+            self.assertEqual(cli.paint_keywords("~amd64 x86", "amd64", style), "\033[33m~amd64\033[0m x86")
+            self.assertEqual(cli.paint_keywords("-* x86", "amd64", style), "\033[31m-*\033[0m x86")
+            lines = cli.masks_section("x/y", MaskReport("amd64", "amd64", (self.row("1.0", "amd64", True),)), style)
+        self.assertIn("\033[32myes\033[0m", lines[3])
+
+    def test_nothing(self):
+        self.assertEqual(self.section(None), ["Masks:          no ebuild in the local tree"])
+
+    def test_short_location(self):
+        repos = [("gentoo", "/var/db/repos/gentoo"), ("guru", "/var/db/repos/guru/")]
+        with mock.patch.object(local, "repositories", return_value=repos):
+            self.assertEqual(local.short_location("/var/db/repos/gentoo/profiles/package.mask"), "gentoo::profiles/package.mask")
+            self.assertEqual(local.short_location("/var/db/repos/guru/profiles/package.mask"), "guru::profiles/package.mask")
+            self.assertEqual(local.short_location("/etc/portage/package.mask/foo"), "/etc/portage/package.mask/foo")
+
+    def test_end_to_end(self):
+        report = MaskReport("amd64", "amd64", (self.row("2.96.0", "amd64", True),))
+        code, out, err = run(
+            ["github-cli", "--offline", "-m"],
+            resolve=lambda q: ["dev-util/github-cli"],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [ebuild("2.96.0")],
+            available=lambda cp: [ebuild("2.96.0")],
+            visibility=lambda cp: report,
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(
+            out.endswith(
+                "Status:         up to date\n"
+                "\n"
+                "Masks and keywords of dev-util/github-cli (ACCEPT_KEYWORDS: amd64):\n"
+                "\n"
+                "  VERSION  REPOSITORY  KEYWORDS  VISIBLE  NOTE\n"
+                "  2.96.0   gentoo      amd64     yes\n"
+            ),
+            out,
+        )
+
+    def test_sections_without_anything_to_describe(self):
+        """A package with no ebuild in the tree still gets every asked-for
+        section, each saying so."""
+        code, out, _ = run(
+            ["x/y", "--offline", "-udm"],
+            resolve=lambda q: [q],
+            detect_arch=lambda: "amd64",
+            installed=lambda cp: [ebuild("1.0")],
+            available=lambda cp: [],
+            use_flags=lambda cp: None,
+            dependencies=lambda cp: None,
+            visibility=lambda cp: None,
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue(
+            out.endswith(
+                "\nMasks:          no ebuild in the local tree\n"
+                "\nUSE flags:      no ebuild in the local tree and not installed\n"
+                "\nDependencies:   no ebuild in the local tree and not installed\n"
+            ),
+            out,
+        )
+
+
 class Arguments(unittest.TestCase):
     def parse(self, argv):
         with redirect_stderr(io.StringIO()) as err:
@@ -598,10 +704,10 @@ class Arguments(unittest.TestCase):
         args = self.parse(["-ud", "foo"])[0]
         self.assertEqual((args.use, args.deps), (True, True))
         # -s takes no value, so it can sit anywhere in a bundle.
-        for argv in (["-usd", "foo"], ["-dus", "foo"], ["-sud", "foo"], ["foo", "-uds"]):
+        for argv in (["-usdm", "foo"], ["-dmus", "foo"], ["-sud", "-m", "foo"], ["foo", "-udsm"]):
             with self.subTest(argv=argv):
                 args = self.parse(argv)[0]
-                self.assertEqual((args.package, args.use, args.deps), ("foo", True, True))
+                self.assertEqual((args.package, args.use, args.deps, args.masks), ("foo", True, True, True))
 
     def test_errors_exit_1(self):
         for argv, text in [
@@ -610,6 +716,7 @@ class Arguments(unittest.TestCase):
             (["--list-repos", "a"], "takes no package"),
             (["--list-repos", "-u"], "takes no package"),
             (["--list-repos", "-d"], "takes no package"),
+            (["--list-repos", "-m"], "takes no package"),
             (["a", "--offline", "--all-repos"], "cannot be combined"),
             (["--bogus"], "unrecognized"),
         ]:
@@ -687,7 +794,7 @@ class Polish(unittest.TestCase):
                 cli.parse_args(["--list-repos", "-u"])
         self.assertEqual(caught.exception.code, 1)
         self.assertIn("użycie: eb", err.getvalue())
-        self.assertIn("błąd: --list-repos nie przyjmuje pakietu, -u ani -d", err.getvalue())
+        self.assertIn("błąd: --list-repos nie przyjmuje pakietu, -u, -d ani -m", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -34,10 +34,10 @@ Reguły są sprawdzane po kolei i wygrywa pierwsza pasująca. Poniżej przykład
 ### Czego status wersji nie uwzględnia
 
 - **`ACCEPT_KEYWORDS` i `package.accept_keywords`:** wersja `~amd64` pozostaje `testing`, nawet jeśli ją odblokowałeś.
-- **`package.mask`, `package.unmask` i maski z profilu:** statusu `masked` nie ma.
+- **`package.mask`, `package.unmask` i maski z profilu:** statusu `masked` nie ma. Maski i to, co faktycznie widzi Portage, pokazuje osobno `-m` (zob. [uzycie.md](uzycie.md#maski-i-keywordy)).
 - **Licencje (`ACCEPT_LICENSE`), flagi USE i zależności.** Flagi USE pokazuje osobno `-u`, a zależności `-d`, ale nie wpływają one na status.
 
-Status opisuje ebuild, a nie to, czy Portage zgodzi się go zainstalować na tym systemie. Żeby sprawdzić, dlaczego wersja jest zamaskowana, użyj `emerge -p --nodeps =kategoria/nazwa-wersja`.
+Status opisuje ebuild, a nie to, czy Portage zgodzi się go zainstalować na tym systemie. To drugie pokazuje `eb PAKIET -m`.
 
 ### Wersje z ebuilds.info
 

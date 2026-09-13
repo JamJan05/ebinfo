@@ -24,7 +24,7 @@ NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9+_-]*$")
 COLUMNS = ("VERSION", "SLOT", "STATUS", "REPOSITORY", "INFO")
 GAP = 2  # spaces between columns
 MARK = "* "  # gutter in front of an installed row; other rows get blanks
-LABELS = ("Installed", "Newer upstream", "Latest stable", "Latest testing", "Status", "Update", "USE flags", "Dependencies")
+LABELS = ("Installed", "Newer upstream", "Latest stable", "Latest testing", "Status", "Update", "USE flags", "Dependencies", "Masks")
 
 STATUS_COLORS = {"stable": "green", "testing": "yellow", "live": "magenta", "unsupported": "dim"}
 USE_COLORS = {True: "red", False: "blue"}  # enabled, disabled: the colours emerge uses
@@ -35,6 +35,7 @@ DEP_COLUMNS = ("ATOM", "NEEDED", "INSTALLED")
 # (PDEPEND may merely be merged later), IDEPEND "while installing it".
 DEP_WORDS = (("BD", "build"), ("RP", "run"), ("I", "install"))
 DEP_ANY = "any of:"
+MASK_COLUMNS = ("VERSION", "REPOSITORY", "KEYWORDS", "VISIBLE", "NOTE")
 USE_LEGEND = {"+": "+ enabled", "-": "- disabled", "(+)": "(+) forced", "(-)": "(-) masked", "*": "* differs from the installed build"}
 
 EXAMPLES = (
@@ -42,6 +43,7 @@ EXAMPLES = (
     ("eb dev-util/github-cli", "a full category/name"),
     ("eb github-cli -u", "also the USE flags, as emerge would build it now"),
     ("eb github-cli -d", "also the dependencies, and what is installed for them"),
+    ("eb github-cli -m", "also the masks and keywords of every version"),
     ("eb github-cli --arch arm64", "judge KEYWORDS for another architecture"),
     ("eb github-cli --all-repos", "also overlays not configured here (via ebuilds.info)"),
     ("eb github-cli --offline", "the local Portage tree only, no network"),
@@ -155,6 +157,10 @@ def parse_args(argv):
         "-d", "--deps", action="store_true", help=t("also show the dependencies, and what is installed for them")
     )
     parser.add_argument(
+        "-m", "--masks", action="store_true",
+        help=t("also show why each version is visible to Portage or not: KEYWORDS, masks, what you accepted"),
+    )
+    parser.add_argument(
         "--list-repos", action="store_true", help=t("list the repositories Portage has configured")
     )
     parser.add_argument(
@@ -171,8 +177,8 @@ def parse_args(argv):
     parser.add_argument("-V", "--version", action="version", version=f"eb {__version__}")
 
     args = parser.parse_args(argv)
-    if args.list_repos and (args.package or args.use or args.deps):
-        parser.error(t("--list-repos takes no package, -u or -d"))
+    if args.list_repos and (args.package or args.use or args.deps or args.masks):
+        parser.error(t("--list-repos takes no package, -u, -d or -m"))
     if not args.list_repos and not args.package:
         parser.error(t("a package is required (or --list-repos)"))
     if args.offline and args.all_repos:
@@ -219,13 +225,13 @@ def search(args):
 
     remote = None if args.offline else Remote()
     try:
-        return report(query, arch, args.all_repos, remote, args.use, args.deps)
+        return report(query, arch, args.all_repos, remote, args.use, args.deps, args.masks)
     finally:
         if remote is not None:
             remote.close()
 
 
-def report(query, arch, all_repos, remote, use=False, deps=False):
+def report(query, arch, all_repos, remote, use=False, deps=False, masks=False):
     matches = local.resolve(query)
     if not matches and remote is not None:
         if "/" in query:
@@ -253,10 +259,13 @@ def report(query, arch, all_repos, remote, use=False, deps=False):
             error(t("package '{}' was not found").format(query))
         return EXIT_ERROR
 
+    # None: not asked for. False: asked for, but nothing to describe (the
+    # section says so), which is what the local.* functions answer with None.
     render(
         cp, arch, installed, rows,
-        local.use_flags(cp) if use else None,
-        local.dependencies(cp) if deps else None,
+        (local.use_flags(cp) or False) if use else None,
+        (local.dependencies(cp) or False) if deps else None,
+        (local.visibility(cp) or False) if masks else None,
     )
     return EXIT_OK
 
@@ -347,14 +356,17 @@ def newer(a, b):
     return a is not None and local.vercmp(a, b) > 0
 
 
-def render(cp, arch, installed, rows, use=None, deps=None):
-    """USE is a UseReport, DEPS a DepReport; None for a section not asked for,
-    and False for one asked for that has nothing to describe."""
+def render(cp, arch, installed, rows, use=None, deps=None, masks=None):
+    """USE is a UseReport, DEPS a DepReport, MASKS a MaskReport; None for a
+    section not asked for, and False for one asked for that has nothing to
+    describe."""
     style = Style(sys.stdout)
     out = ["", f"{style(cp, 'bold')} ({arch})", ""]
     out += table(rows, style)
     out.append("")
     out += summary(installed, rows, style)
+    if masks is not None:
+        out += [""] + masks_section(cp, masks, style)
     if use is not None:
         # Wrapped to the terminal; a pipe or file gets every description whole.
         width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
@@ -603,3 +615,80 @@ def installed_for(dep, group_satisfied):
     if dep.present:
         return ", ".join(dep.present) + t(" (does not match)"), "dim" if group_satisfied else "yellow"
     return t("not installed"), "dim" if group_satisfied else "red"
+
+
+def masks_section(cp, report, style):
+    """Every ebuild of the tree with Portage's verdict: its KEYWORDS (the one
+    for this architecture coloured), whether it is visible, and why not or
+    what let it through. A package.mask comment follows its row."""
+    if not report:
+        return [field("Masks", t("no ebuild in the local tree"))]
+
+    rows = sorted(report.rows, key=lambda v: v.ebuild.repo.lower())
+    rows.sort(key=lambda v: local.version_key(v.ebuild.version), reverse=True)
+    rows.sort(key=lambda v: not local.is_live(v.ebuild))
+    titles = [t(title) for title in MASK_COLUMNS]
+    cells = [
+        (v.ebuild.version, v.ebuild.repo, v.ebuild.keywords or t("(none)"), t("yes") if v.visible else t("no"), note(v, report.arch))
+        for v in rows
+    ]
+    widths = [max([len(title)] + [len(c[i]) for c in cells]) for i, title in enumerate(titles)]
+
+    def line(values, colors):
+        parts = [
+            (paint_keywords(value, report.arch, style) if i == 2 else style(value, color))
+            + " " * (width - len(value) + GAP)
+            for i, (value, color, width) in enumerate(zip(values, colors, widths))
+        ]
+        return (USE_INDENT + "".join(parts)).rstrip()
+
+    out = [style(t("Masks and keywords of {} (ACCEPT_KEYWORDS: {}):").format(cp, report.accept_keywords), "bold"), ""]
+    out.append(style(line(titles, [None] * 5), "bold"))
+    for row, values in zip(rows, cells):
+        colors = [None, None, None, "green" if row.visible else "red", None]
+        out.append(line(values, colors))
+        for kind, comment, _ in row.reasons:
+            if kind == "mask" and comment:
+                out += [USE_INDENT + "  " + style(text, "dim") for text in comment.splitlines()]
+    return out
+
+
+def note(row, arch):
+    """The NOTE cell: why Portage hides the ebuild, or what lets it through."""
+    if row.visible:
+        notes = [t("{} accepted in package.accept_keywords").format(", ".join(row.accepted))] if row.accepted else []
+        return "; ".join(notes + ([t("unmasked in package.unmask")] if row.unmasked else []))
+    notes = []
+    for kind, text, where in row.reasons:
+        if kind == "keyword":
+            keyword = text[: -len(" keyword")] if text.endswith(" keyword") else text
+            if keyword == "missing":
+                notes.append(t("no keyword for {}").format(arch))
+            elif keyword.startswith("~"):
+                notes.append(t("testing keyword {}").format(keyword))
+            else:
+                notes.append(t("keyword {}").format(keyword))
+        elif kind == "mask":
+            notes.append(t("masked in {}").format(where) if where else t("masked in {}").format("package.mask"))
+        elif kind == "license":
+            notes.append(t("license {} not accepted").format(text))
+        elif kind == "eapi":
+            notes.append(t("EAPI {} not supported").format(text))
+        else:
+            notes.append(text)
+    return "; ".join(notes)
+
+
+def paint_keywords(keywords, arch, style):
+    """KEYWORDS with the one that decides for ARCH coloured: stable green,
+    testing yellow, -arch or -* red."""
+    def paint(word):
+        if word == arch:
+            return style(word, "green")
+        if word == f"~{arch}":
+            return style(word, "yellow")
+        if word in (f"-{arch}", "-*"):
+            return style(word, "red")
+        return word
+
+    return " ".join(paint(word) for word in keywords.split(" "))

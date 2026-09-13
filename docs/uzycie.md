@@ -3,7 +3,7 @@
 ## Składnia
 
 ```text
-eb PAKIET [-u] [-d] [--arch ARCH] [--all-repos | --offline]
+eb PAKIET [-u] [-d] [-m] [--arch ARCH] [--all-repos | --offline]
 eb --list-repos
 eb --version
 eb --help
@@ -17,6 +17,7 @@ eb --help
 | `-s`, `--search` | nic nie robi; zostało, żeby starsze wywołanie `eb -s PAKIET` nadal działało. Nie przyjmuje wartości, więc można je łączyć z innymi literami w dowolnej kolejności: `-usd`, `-dus`, `-sud` |
 | `-u`, `--use` | pod podsumowaniem pokazuje też flagi USE pakietu, zob. [Flagi USE](#flagi-use) |
 | `-d`, `--deps` | pod podsumowaniem pokazuje też zależności pakietu, zob. [Zależności](#zależności) |
+| `-m`, `--masks` | pod podsumowaniem pokazuje też, czemu każda wersja jest widoczna dla Portage albo nie, zob. [Maski i keywordy](#maski-i-keywordy) |
 | `--arch ARCH` | architektura, dla której oceniane są `KEYWORDS`; domyślnie `ARCH` z Portage (`portage.settings["ARCH"]`) |
 | `--all-repos` | pokazuje także wersje z overlayów znanych ebuilds.info, których nie masz skonfigurowanych |
 | `--offline` | nie używa sieci; tylko lokalne drzewo Portage |
@@ -26,7 +27,7 @@ eb --help
 
 Zasady łączenia opcji:
 
-- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. `--list-repos` z `-u` albo `-d` też jest błędem.
+- **`PAKIET` albo `--list-repos`:** jedno z nich jest wymagane, oba naraz są błędem. `--list-repos` z `-u`, `-d` albo `-m` też jest błędem.
 - **`--all-repos` z `--offline`:** to błąd, bo `--all-repos` potrzebuje ebuilds.info.
 - **`--arch`:** przyjmuje nazwy z `profiles/arch.list` repozytorium `gentoo`, np. `amd64`, `arm64`, `riscv`. Nieznana nazwa kończy się błędem.
 
@@ -143,6 +144,56 @@ Update:         2.95.0 -> 2.96.0
 ```text
 Status:         update available (testing)
 Update:         1.94.117 -> 1.94.121
+```
+
+## Maski i keywordy
+
+Z `-m` zaraz pod podsumowaniem (przed sekcjami `-u` i `-d`) pojawia się tabela z werdyktem Portage dla każdego ebuilda z lokalnego drzewa:
+
+```text
+$ eb games-util/protonplus -m --offline
+...
+Masks and keywords of games-util/protonplus (ACCEPT_KEYWORDS: amd64):
+
+  VERSION  REPOSITORY    KEYWORDS  VISIBLE  NOTE
+  9999     overlay-nuda  (none)    yes      ** accepted in package.accept_keywords
+  0.6.4    overlay-nuda  ~amd64    no       testing keyword ~amd64
+  0.5.19   guru          ~amd64    no       testing keyword ~amd64
+```
+
+### Co znaczy `VISIBLE`
+
+`yes`: `emerge` może tę wersję wybrać. `no`: nie weźmie jej pod uwagę, a `NOTE` mówi dlaczego. To ocena dla **tego systemu**: liczą się profil, `ACCEPT_KEYWORDS`, `ACCEPT_LICENSE` i wszystko z `/etc/portage` (`package.accept_keywords`, `package.mask`, `package.unmask`, `package.license`). W przeciwieństwie do kolumny `STATUS` w tabeli wersji, `--arch` nie ma tu znaczenia: keywordy są oceniane dla architektury, na której `eb` działa.
+
+Wersja może być widoczna, a mimo to nie być wybrana przez `emerge`, bo jest starsza od innej widocznej albo jej zależności są niespełnialne. `eb` pokazuje jeden ebuild na raz, bez rozwiązywania zależności.
+
+### Wartości w kolumnie `NOTE`
+
+| Wartość | Znaczenie |
+|---|---|
+| *(puste)* | widoczna bez żadnego odblokowania |
+| `~amd64 accepted in package.accept_keywords` | widoczna, bo wpis w `/etc/portage/package.accept_keywords` przyjmuje ten keyword; `**` oznacza przyjęcie wersji bez keywordów |
+| `unmasked in package.unmask` | jest w `package.mask`, ale wpis w `/etc/portage/package.unmask` ją odblokował |
+| `testing keyword ~amd64` | ma tylko keyword testowy, a `ACCEPT_KEYWORDS` przyjmuje stabilne; odblokowanie: `package.accept_keywords` |
+| `no keyword for amd64` | nie ma żadnego keyworda dla tej architektury (np. ebuild live); odblokowanie: `**` w `package.accept_keywords` |
+| `keyword -amd64` | ebuild wyklucza tę architekturę (`-amd64` albo `-*`) |
+| `masked in gentoo::profiles/package.mask` | zamaskowana; nazwa repozytorium i plik, a pod wierszem komentarz autora maski (zwykle powód i numer błędu); odblokowanie: `package.unmask` |
+| `masked in /etc/portage/package.mask/...` | zamaskowana przez ciebie |
+| `license EULA not accepted` | licencja spoza `ACCEPT_LICENSE`; odblokowanie: `package.license` |
+| `EAPI 9 not supported` | twój Portage nie zna tego EAPI; pomoże aktualizacja `sys-apps/portage` |
+
+Kilka powodów naraz jest rozdzielonych średnikiem. Komentarz maski jest wypisany dosłownie, z `#` na początku każdej linii, przygaszony w terminalu.
+
+### Kolumna `KEYWORDS`
+
+Pełna zawartość `KEYWORDS` ebuilda, `(none)` gdy jest pusta. Keyword twojej architektury jest kolorowany: `amd64` zielony, `~amd64` żółty, `-amd64` i `-*` czerwony. Pozostałe architektury pozostają bez koloru.
+
+### Które wersje
+
+Tylko ebuildy z lokalnego drzewa, w tej samej kolejności co tabela wersji (live, potem malejąco). Wersje znane tylko z ebuilds.info i wersje zainstalowane bez ebuilda nie mają czego oceniać. Gdy pakiet nie ma żadnego ebuilda w drzewie:
+
+```text
+Masks:          no ebuild in the local tree
 ```
 
 ## Flagi USE
@@ -308,6 +359,7 @@ Nazwy pakietów, wersje, repozytoria, atomy i opisy flag USE (te pochodzą z drz
 | `up to date`, `update available`, `not installed`, `none` | `aktualny`, `dostępna aktualizacja`, `niezainstalowany`, `brak` |
 | `USE flags of …`, `enabled`, `disabled`, `forced`, `masked` | `Flagi USE dla …`, `włączona`, `wyłączona`, `wymuszona`, `zamaskowana` |
 | `Dependencies of …`, `NEEDED`, `build`, `run`, `install`, `blocker`, `any of:` | `Zależności dla …`, `POTRZEBNA`, `budowanie`, `działanie`, `instalacja`, `bloker`, `jedna z:` |
+| `Masks and keywords of …`, `VISIBLE`, `NOTE`, `yes`, `no`, `masked in …`, `testing keyword …` | `Maski i keywordy dla …`, `WIDOCZNA`, `UWAGI`, `tak`, `nie`, `zamaskowana w …`, `keyword testowy …` |
 | `not installed`, `(does not match)`, `(blocked)` | `niezainstalowany`, `(nie pasuje)`, `(blokowana)` |
 | `error:`, `warning:` | `błąd:`, `ostrzeżenie:` |
 
@@ -330,6 +382,10 @@ Pełna lista jest w `eb/messages.py`. Dokumentacja podaje przykłady po angielsk
 | flaga USE włączona (`-u`) | czerwony |
 | flaga USE wyłączona (`-u`) | jasnoniebieski |
 | nagłówek `USE flags` i nazwy grup `USE_EXPAND` | pogrubione |
+| `VISIBLE` (`-m`): `yes` | zielony |
+| `VISIBLE`: `no` | czerwony |
+| keyword twojej architektury w `KEYWORDS`: stabilny, testowy, wykluczony | zielony, żółty, czerwony |
+| komentarz z `package.mask` | przygaszony |
 | zależność spełniona (`-d`): zainstalowana wersja | cyjan |
 | zależność niespełniona: `not installed` | czerwony |
 | zależność niespełniona: wersja `(does not match)`, bloker `(blocked)` | żółty |
@@ -509,7 +565,7 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 
 ## W skryptach
 
-- **Wynik** (tabela, sekcje `USE flags` i `Dependencies`, `--list-repos`) trafia na stdout.
+- **Wynik** (tabela, sekcje `Masks and keywords`, `USE flags` i `Dependencies`, `--list-repos`) trafia na stdout.
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
 - **Język** zależy od lokalizacji; skrypt, który czyta wynik, powinien ustawić `LC_ALL=C`, żeby dostać angielski niezależnie od maszyny.

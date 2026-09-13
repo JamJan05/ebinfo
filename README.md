@@ -8,7 +8,8 @@
 - najnowszą wersję stable i testing,
 - podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować,
 - z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji,
-- z `-d` także zależności: dla aktualnych flag USE, z informacją, co jest dla nich zainstalowane.
+- z `-d` także zależności: dla aktualnych flag USE, z informacją, co jest dla nich zainstalowane,
+- z `-m` także maski i keywordy: czemu Portage widzi daną wersję albo nie i co ją odblokowało.
 
 Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty są po polsku, gdy język systemu jest polski (`LANG=pl_PL.UTF-8`), a po angielsku w każdym innym przypadku; `LC_ALL=C eb ...` wymusza angielski.
 
@@ -56,6 +57,23 @@ USE flags of 3.14.7 (gentoo):
 
 Włączone flagi są czerwone, wyłączone niebieskie, tak jak w `emerge -pv`. `(+)` i `(-)` to flagi wymuszone albo zamaskowane przez profil, a `*` oznacza flagę ustawioną inaczej niż w zainstalowanej wersji. Opisy pochodzą z `metadata.xml` pakietu i z `profiles/` repozytoriów.
 
+### Maski i keywordy
+
+```text
+$ eb media-libs/gexiv2 -m --offline
+...
+Masks and keywords of media-libs/gexiv2 (ACCEPT_KEYWORDS: amd64):
+
+  VERSION  REPOSITORY  KEYWORDS                    VISIBLE  NOTE
+  0.16.2   gentoo      ~alpha ~amd64 ~arm ~arm64   no       masked in gentoo::profiles/package.mask; testing keyword ~amd64
+    # Lukas Schmelting <lschmelting@posteo.com> (2026-09-06)
+    # Most revdeps still need gexiv2-0.16 compatibility fixes
+    # See: https://bugs.gentoo.org/982084
+  0.14.7   gentoo      ~alpha amd64 arm arm64      yes
+```
+
+`VISIBLE` mówi, czy `emerge` w ogóle bierze tę wersję pod uwagę. `NOTE` podaje, co ją zatrzymuje (keyword testowy, brak keyworda, `package.mask` z komentarzem, licencja) albo co ją przepuściło (`package.accept_keywords`, `package.unmask`). Keyword twojej architektury jest kolorowany: stabilny zielony, testowy żółty, wykluczony czerwony.
+
 ### Zależności
 
 ```text
@@ -84,7 +102,8 @@ eb dev-util/github-cli             # pełny atom
 eb -s github-cli                   # to samo; -s/--search nic nie robi, zostało dla zgodności
 eb github-cli -u                   # także flagi USE
 eb github-cli -d                   # także zależności
-eb github-cli -ud                  # jedno i drugie (kolejność liter dowolna)
+eb github-cli -m                   # także maski i keywordy każdej wersji
+eb github-cli -udm                 # wszystko naraz (kolejność liter dowolna)
 LC_ALL=C eb github-cli             # po angielsku, choć system jest po polsku
 eb github-cli --arch arm64         # statusy dla innej architektury
 eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
@@ -126,7 +145,7 @@ Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/i
 | Dokument | Zawartość |
 |---|---|
 | [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
-| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, flagi USE, zależności, kolory, przykłady |
+| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, maski i keywordy, flagi USE, zależności, kolory, przykłady |
 | [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
 | [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
 | [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |

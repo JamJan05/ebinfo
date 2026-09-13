@@ -16,12 +16,13 @@ eb/
   messages.py     polskie tłumaczenie komunikatów i wybór języka z lokalizacji
 tests/
   test_eb.py      testy unittest: statusy, sortowanie, podsumowanie, wydruk,
-                  flagi USE, zależności, argumenty
+                  flagi USE, zależności, maski, argumenty
   cli.py          argumenty, rozwiązanie nazwy, złożenie tabeli, statusy, wydruk,
-                  sekcje flag USE i zależności
+                  sekcje masek, flag USE i zależności
   api.py          klient ebuilds.info (httpx)
   local.py        odczyt z Portage: repozytoria, ebuildy, wersje zainstalowane,
-                  porządek wersji, status KEYWORDS, flagi USE z opisami, zależności
+                  porządek wersji, status KEYWORDS, flagi USE z opisami, zależności,
+                  werdykt Portage o widoczności wersji
 pyproject.toml    metadane pakietu i komenda eb = "eb.cli:main"
 README.md
 docs/
@@ -65,6 +66,8 @@ httpx
 
 **Zależność** (tylko z `-d`): atom z rozwiniętymi warunkami USE, litery zmiennych, z których pochodzi (`B`, `D`, `R`, `P`, `I` dla `BDEPEND`... `IDEPEND`; wydruk skleja je w `build`, `run`, `install`), zainstalowane wersje spełniające atom, wszystkie zainstalowane wersje tego pakietu, czy to bloker i numer grupy `||` (albo brak). **Raport zależności** to ebuild, ten sam znacznik i lista zależności (albo brak listy, gdy zapisu nie da się sparsować).
 
+**Widoczność** (tylko z `-m`): ebuild, czy Portage go widzi, lista powodów (rodzaj, tekst, plik maski), keywordy przyjęte w `package.accept_keywords` i czy jest odmaskowany. **Raport masek** to architektura, `ACCEPT_KEYWORDS` i lista widoczności dla każdego ebuilda z drzewa.
+
 **Cel** (`Target` w `local.py`) to wspólny punkt wyjścia obu raportów: wybrany ebuild, baza, z której pochodzi (drzewo albo zainstalowane pakiety), i flagi USE obowiązujące dla niego.
 
 ## Przebieg `eb PAKIET`
@@ -84,6 +87,7 @@ httpx
 13. **Wydruk:** nagłówek, tabela, podsumowanie: `Installed`, opcjonalnie `Newer upstream`, potem `Latest stable`, `Latest testing`, `Status` i `Update`, przy kilku slotach osobno dla każdego slotu.
 14. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [uzycie.md](uzycie.md#flagi-use) i [zrodla-danych.md](zrodla-danych.md#flagi-use--u-i-zależności--d).
 15. **Zależności** (tylko z `-d`): zapisy `*DEPEND` tego samego ebuilda zredukowane przez `use_reduce` do obowiązujących flag, każdy atom sprawdzony w `vartree`. Szczegóły w [uzycie.md](uzycie.md#zależności).
+16. **Maski i keywordy** (tylko z `-m`, wypisywane przed `-u` i `-d`): werdykt Portage dla każdego ebuilda z drzewa, z komentarzem maski i wpisami użytkownika, które go odblokowały. Szczegóły w [uzycie.md](uzycie.md#maski-i-keywordy).
 
 ## Testy
 
@@ -159,12 +163,15 @@ Poniższe punkty doprecyzowują specyfikację albo z niej wynikają. Każdy ma u
 21. **Zależności tylko dla obowiązujących flag USE, bez rekurencji.**
     Pełny zapis z warunkami `flaga? ( ... )` jest nieczytelny i w większości nie dotyczy tego systemu, a rozwiązywanie zależności rekurencyjnie to praca `emerge`. `eb` pokazuje jeden poziom: co ten ebuild wymaga i czy to jest zainstalowane. Jeden atom w kilku zmiennych `*DEPEND` daje jeden wiersz, bo lista `DEPEND` i `RDEPEND` w typowym pakiecie prawie się pokrywa. Pięć zmiennych jest sklejonych w trzy słowa (`build`, `run`, `install`): pierwsza wersja z literami `BDRPI` w stałych pozycjach i legendą wyglądała jak rozjechana kolumna i wymagała objaśnienia, a różnica między `BDEPEND` a `DEPEND` ma znaczenie tylko przy cross-kompilacji.
 
-22. **Tłumaczenie własnym słownikiem, nie gettextem.**
+22. **`-m` pyta Portage o werdykt zamiast liczyć go samodzielnie.**
+    Reguły widoczności (profil, `ACCEPT_KEYWORDS`, `package.accept_keywords` z `**` i `~*`, `package.mask` z profilu, repozytorium i użytkownika, `package.unmask`, licencje, EAPI) są złożone i zmieniają się z wersjami Portage. `_getmaskingstatus` to ta sama funkcja, z której korzysta `emerge`, więc `eb` nigdy nie powie czego innego niż `emerge`. Kolumna `STATUS` w tabeli wersji pozostaje czystą oceną `KEYWORDS`, także dla `--arch`; `-m` opisuje ten system.
+
+23. **Tłumaczenie własnym słownikiem, nie gettextem.**
     Kilkadziesiąt komunikatów i jeden dodatkowy język nie uzasadniają plików `.po`/`.mo` i kroku kompilacji przy instalacji. Angielski tekst jest kluczem, więc brak tłumaczenia oznacza tekst angielski, nigdy pusty. Własne słowa `argparse` („usage:”, „options:”, „show this help message and exit”) przechodzą przez ten sam słownik przez podmianę `argparse._`. Statusy i wartości wewnętrzne (`stable`, `installed`, `tree`) pozostają angielskie w kodzie i testach; tłumaczony jest dopiero wydruk.
 
 ## Czego `eb` celowo nie robi
 
-- **Nie sprawdza masek:** `package.mask`, profil i licencje nie są uwzględniane, a statusu `masked` nie ma.
+- **Nie ma statusu `masked` w tabeli wersji:** `STATUS` ocenia same `KEYWORDS`. Maski, licencje i to, co Portage naprawdę widzi, pokazuje dopiero `-m`.
 - **Nie uwzględnia `ACCEPT_KEYWORDS`** przy statusie ebuilda.
 - **Nie pokazuje historii wersji.** Flagi USE (`-u`) i zależności (`-d`) pokazuje tylko dla ebuilda, który `emerge` wybrałby teraz, bez wyjaśniania, skąd pochodzi stan każdej flagi (`make.conf`, `package.use`, profil), i bez rekurencyjnego rozwiązywania zależności.
 - **Nie przechowuje odpowiedzi API** między uruchomieniami.

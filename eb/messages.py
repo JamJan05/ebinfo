@@ -16,6 +16,8 @@ PL = {
     "ignored; kept so that 'eb -s PACKAGE' still works": "bez znaczenia; zostało, żeby 'eb -s PAKIET' nadal działało",
     "also show the USE flags, as emerge would build it now": "pokaż też flagi USE, tak jak emerge zbudowałby pakiet teraz",
     "also show the dependencies, and what is installed for them": "pokaż też zależności i to, co jest dla nich zainstalowane",
+    "also show why each version is visible to Portage or not: KEYWORDS, masks, what you accepted":
+        "pokaż też, czemu wersja jest widoczna dla Portage albo nie: KEYWORDS, maski, co zaakceptowano",
     "list the repositories Portage has configured": "wypisz repozytoria skonfigurowane w Portage",
     "architecture to judge KEYWORDS for (default: ARCH from Portage)": "architektura, dla której oceniać KEYWORDS (domyślnie ARCH z Portage)",
     "also look at overlays known to ebuilds.info that are not configured here":
@@ -26,6 +28,7 @@ PL = {
     "a full category/name": "pełne kategoria/nazwa",
     "also the USE flags, as emerge would build it now": "także flagi USE, tak jak emerge zbudowałby pakiet teraz",
     "also the dependencies, and what is installed for them": "także zależności i to, co jest dla nich zainstalowane",
+    "also the masks and keywords of every version": "także maski i keywordy każdej wersji",
     "judge KEYWORDS for another architecture": "oceń KEYWORDS dla innej architektury",
     "also overlays not configured here (via ebuilds.info)": "także overlaye, których tu nie ma (przez ebuilds.info)",
     "the local Portage tree only, no network": "tylko lokalne drzewo Portage, bez sieci",
@@ -41,7 +44,7 @@ PL = {
     # errors and warnings
     "error:": "błąd:",
     "warning:": "ostrzeżenie:",
-    "--list-repos takes no package, -u or -d": "--list-repos nie przyjmuje pakietu, -u ani -d",
+    "--list-repos takes no package, -u, -d or -m": "--list-repos nie przyjmuje pakietu, -u, -d ani -m",
     "a package is required (or --list-repos)": "podaj pakiet (albo --list-repos)",
     "--all-repos needs ebuilds.info and cannot be combined with --offline":
         "--all-repos potrzebuje ebuilds.info i nie łączy się z --offline",
@@ -83,6 +86,20 @@ PL = {
     "build": "budowanie", "run": "działanie", "install": "instalacja", "blocker": "bloker",
     "any of:": "jedna z:",
     " (does not match)": " (nie pasuje)", " (blocked)": " (blokowana)",
+    # masks and keywords
+    "Masks": "Maski",
+    "Masks and keywords of {} (ACCEPT_KEYWORDS: {}):": "Maski i keywordy dla {} (ACCEPT_KEYWORDS: {}):",
+    "no ebuild in the local tree": "brak ebuilda w lokalnym drzewie",
+    "KEYWORDS": "KEYWORDS", "VISIBLE": "WIDOCZNA", "NOTE": "UWAGI",
+    "yes": "tak", "no": "nie", "(none)": "(brak)",
+    "no keyword for {}": "brak keyworda dla {}",
+    "testing keyword {}": "keyword testowy {}",
+    "keyword {}": "keyword {}",
+    "masked in {}": "zamaskowana w {}",
+    "license {} not accepted": "licencja {} nieakceptowana",
+    "EAPI {} not supported": "EAPI {} nieobsługiwane",
+    "{} accepted in package.accept_keywords": "{} zaakceptowany w package.accept_keywords",
+    "unmasked in package.unmask": "odmaskowana w package.unmask",
     # --list-repos
     "NAME": "NAZWA", "PATH": "ŚCIEŻKA",
 }

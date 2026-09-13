@@ -10,6 +10,8 @@ try:
     import portage
     from portage.dep import Atom, use_reduce
     from portage.exception import InvalidDependString
+    from portage.package.ebuild.getmaskingreason import getmaskingreason
+    from portage.package.ebuild.getmaskingstatus import _getmaskingstatus
     from portage.versions import cpv_getversion
     from portage.versions import vercmp as portage_vercmp
 except ImportError:  # not a Gentoo system; cli.main reports it
@@ -72,6 +74,24 @@ class DepReport:
     ebuild: Ebuild
     installed_only: bool
     deps: tuple
+
+
+@dataclass(frozen=True)
+class Visibility:
+    """Whether Portage would consider one ebuild at all, and why not."""
+
+    ebuild: Ebuild
+    visible: bool
+    reasons: tuple  # (kind, text, where): kind is keyword, mask, license, eapi or other
+    accepted: tuple  # keywords package.accept_keywords grants it, e.g. ("~amd64",)
+    unmasked: bool = False  # in package.mask, but let through by package.unmask
+
+
+@dataclass(frozen=True)
+class MaskReport:
+    arch: str
+    accept_keywords: str
+    rows: tuple
 
 
 @dataclass
@@ -394,3 +414,49 @@ def parse_desc(lines):
         if sep:
             found[key.strip()] = text.strip()
     return found
+
+
+def visibility(cp):
+    """Every ebuild of CP in the tree with Portage's verdict on it under the
+    current profile, ACCEPT_KEYWORDS, package.accept_keywords, package.mask,
+    package.unmask and ACCEPT_LICENSE. None without any ebuild."""
+    port, settings = _porttree(), portage.settings
+    accept = settings["ACCEPT_KEYWORDS"]
+    rows = []
+    for cpv in port.cp_list(cp):
+        try:
+            keywords, slot, properties = port.aux_get(cpv, ["KEYWORDS", "SLOT", "PROPERTIES"], myrepo=cpv.repo)
+        except KeyError:
+            continue
+        ebuild = Ebuild(cpv_getversion(cpv), main_slot(slot), keywords, cpv.repo, properties)
+        reasons = []
+        for reason in _getmaskingstatus(cpv, settings, port, myrepo=cpv.repo):
+            if reason.category == "KEYWORDS":
+                reasons.append(("keyword", reason.message, ""))
+            elif reason.category in ("package.mask", "profile"):
+                comment, where = getmaskingreason(
+                    cpv, settings=settings, portdb=port, return_location=True, myrepo=cpv.repo
+                )
+                reasons.append(("mask", (comment or "").strip(), short_location(where or "")))
+            elif reason.category == "LICENSE":
+                reasons.append(("license", reason.message.replace(" license(s)", ""), ""))
+            elif reason.category == "EAPI":
+                reasons.append(("eapi", reason.message.replace("EAPI ", ""), ""))
+            else:
+                reasons.append(("other", f"{reason.category}: {reason.message}", ""))
+        accepted = tuple(settings._keywords_manager.getPKeywords(cpv, slot, cpv.repo, accept))
+        raw_mask = settings._mask_manager.getRawMaskAtom(cpv, slot, cpv.repo)
+        unmasked = bool(raw_mask) and not any(kind == "mask" for kind, _, _ in reasons)
+        rows.append(Visibility(ebuild, not reasons, tuple(reasons), accepted, unmasked))
+    if not rows:
+        return None
+    return MaskReport(settings["ARCH"], accept, tuple(rows))
+
+
+def short_location(path):
+    """A mask file named by its repository rather than its full path:
+    gentoo::profiles/package.mask; /etc/portage paths stay as they are."""
+    for name, location in repositories():
+        if location and path.startswith(location.rstrip("/") + "/"):
+            return f"{name}::{path[len(location.rstrip('/')) + 1:]}"
+    return path

@@ -81,6 +81,12 @@ Zależności (`-d`):
 - **Redukcja:** `portage.dep.use_reduce(zapis, uselist=flagi, eapi=..., opconvert=True, token_class=Atom)` rozwija warunki `flaga? ( ... )` według flag USE z punktu wyżej i zostawia grupy `||` jako listy zaczynające się od `"||"`. `Atom.evaluate_conditionals(flagi)` zamienia potem `[ssl?]` na `[ssl]`. Błędny zapis (`InvalidDependString`) kończy się komunikatem `cannot be parsed`.
 - **Co zainstalowane:** `vartree.match(atom)` (bez `!` blokera) daje wersje spełniające atom, a `vartree.match(kategoria/nazwa)` wszystkie zainstalowane wersje pakietu; różnica między nimi to `(does not match)`.
 
+Maski i keywordy (`-m`):
+
+- **Werdykt:** `portage.package.ebuild.getmaskingstatus._getmaskingstatus(cpv, settings, porttree, myrepo)` zwraca listę powodów, dla których ebuild jest niewidoczny (pusta lista to wersja widoczna). Każdy powód ma kategorię: `KEYWORDS` z komunikatem `~amd64 keyword`, `-amd64 keyword` albo `missing keyword`; `package.mask` albo `profile`; `LICENSE`; `EAPI`; inne rzadkie. Uwzględnia całą konfigurację użytkownika, tak jak `emerge`.
+- **Komentarz maski:** `getmaskingreason(cpv, settings=, portdb=, return_location=True, myrepo=)` daje tekst komentarza nad wpisem w `package.mask` i ścieżkę pliku; ścieżka w repozytorium jest skracana do `nazwa::profiles/package.mask`.
+- **Co odblokowano:** `settings._keywords_manager.getPKeywords(cpv, slot, repo, ACCEPT_KEYWORDS)` to keywordy przyjęte dla tej wersji w `package.accept_keywords`; `settings._mask_manager.getRawMaskAtom(cpv, slot, repo)` mówi, czy wersja jest w `package.mask` z pominięciem `package.unmask`, więc maska bez powodu w werdykcie oznacza odmaskowanie.
+
 ebuilds.info ma własne endpointy flag USE i zależności (tabela niżej), ale `eb` z nich nie korzysta: stan flagi i spełnienie zależności zależą od lokalnej konfiguracji, którą zna tylko Portage.
 
 ## ebuilds.info
