@@ -1,11 +1,13 @@
 # Architektura
 
+*[English](architecture.md) | Polski*
+
 ## Założenia
 
 - **Zwykła komenda terminalowa:** wypisuje wynik i kończy działanie. Nie ma TUI, GUI, serwera, bazy danych, demona, usług systemd, pliku konfiguracyjnego ani pamięci podręcznej.
 - **Źródła danych:** główne dane pochodzą z lokalnego Portage. ebuilds.info tylko je uzupełnia i nigdy nie nadpisuje.
 - **Prosty kod:** skryptowy, bez zbędnych warstw abstrakcji.
-- **Języki:** komunikaty programu są po angielsku albo, przy polskiej lokalizacji, po polsku (`messages.py`); dokumentacja jest po polsku.
+- **Języki:** komunikaty programu są po angielsku albo, przy polskiej lokalizacji, po polsku (`messages.py`); dokumentacja jest po angielsku i po polsku (pliki `*.pl.md`).
 
 ## Struktura
 
@@ -14,18 +16,18 @@ eb/
   __init__.py     wersja programu
   __main__.py     python -m eb
   messages.py     polskie tłumaczenie komunikatów i wybór języka z lokalizacji
-tests/
-  test_eb.py      testy unittest: statusy, sortowanie, podsumowanie, wydruk,
-                  flagi USE, zależności, maski, licencje, argumenty
   cli.py          argumenty, rozwiązanie nazwy, złożenie tabeli, statusy, wydruk,
                   sekcje masek, licencji, flag USE i zależności
   api.py          klient ebuilds.info (httpx)
   local.py        odczyt z Portage: repozytoria, ebuildy, wersje zainstalowane,
                   porządek wersji, status KEYWORDS, flagi USE z opisami, zależności,
                   werdykt Portage o widoczności wersji, licencje
+tests/
+  test_eb.py      testy unittest: statusy, sortowanie, podsumowanie, wydruk,
+                  flagi USE, zależności, maski, licencje, argumenty
 pyproject.toml    metadane pakietu i komenda eb = "eb.cli:main"
-README.md
-docs/
+README.md         po angielsku; README.pl.md po polsku
+docs/             dokumentacja po angielsku (*.md) i po polsku (*.pl.md)
 ```
 
 Zależności między modułami:
@@ -83,14 +85,14 @@ httpx
 7. **Zainstalowane wersje:** z `vartree`.
 8. **Dostępne ebuildy:** z `porttree`, osobno z każdego repozytorium, każdy ze statusem.
 9. **Zainstalowane wersje bez ebuilda** w swoim repozytorium stają się wierszami `installed (no longer in tree)`.
-10. **ebuilds.info** (bez `--offline`): wersje, których nie ma lokalnie, jako `not synced` albo `not configured`. Szczegóły w [zrodla-danych.md](zrodla-danych.md).
+10. **ebuilds.info** (bez `--offline`): wersje, których nie ma lokalnie, jako `not synced` albo `not configured`. Szczegóły w [data-sources.pl.md](data-sources.pl.md).
 11. **Brak jakichkolwiek wierszy** to błąd.
 12. **Sortowanie:** live, wersja malejąco, źródło lokalne przed ebuilds.info, repozytorium.
 13. **Wydruk:** nagłówek, tabela, podsumowanie: `Installed`, opcjonalnie `Newer upstream`, potem `Latest stable`, `Latest testing`, `Status` i `Update`, przy kilku slotach osobno dla każdego slotu.
-14. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [uzycie.md](uzycie.md#flagi-use) i [zrodla-danych.md](zrodla-danych.md#flagi-use--u-i-zależności--d).
-15. **Zależności** (tylko z `-d`): zapisy `*DEPEND` tego samego ebuilda zredukowane przez `use_reduce` do obowiązujących flag, każdy atom sprawdzony w `vartree`. Szczegóły w [uzycie.md](uzycie.md#zależności).
-16. **Maski i keywordy** (tylko z `-m`, wypisywane przed `-u` i `-d`): werdykt Portage dla każdego ebuilda z drzewa, z komentarzem maski i wpisami użytkownika, które go odblokowały. Szczegóły w [uzycie.md](uzycie.md#maski-i-keywordy).
-17. **Licencje** (tylko z `-l`, po `-m`): `LICENSE` każdego ebuilda pod jego flagami USE, ocena `ACCEPT_LICENSE` i `package.license`, a potem grupy i plik każdej licencji. Szczegóły w [uzycie.md](uzycie.md#licencje).
+14. **Flagi USE** (tylko z `-u`): ebuild wybrany jak przez `emerge`, jego `IUSE` ocenione przez kopię konfiguracji Portage, porównane z zainstalowaną wersją tego slotu i opisane z `metadata.xml` oraz `profiles/`. Szczegóły w [usage.pl.md](usage.pl.md#flagi-use) i [data-sources.pl.md](data-sources.pl.md#flagi-use--u-i-zależności--d).
+15. **Zależności** (tylko z `-d`): zapisy `*DEPEND` tego samego ebuilda zredukowane przez `use_reduce` do obowiązujących flag, każdy atom sprawdzony w `vartree`. Szczegóły w [usage.pl.md](usage.pl.md#zależności).
+16. **Maski i keywordy** (tylko z `-m`, wypisywane przed `-u` i `-d`): werdykt Portage dla każdego ebuilda z drzewa, z komentarzem maski i wpisami użytkownika, które go odblokowały. Szczegóły w [usage.pl.md](usage.pl.md#maski-i-keywordy).
+17. **Licencje** (tylko z `-l`, po `-m`): `LICENSE` każdego ebuilda pod jego flagami USE, ocena `ACCEPT_LICENSE` i `package.license`, a potem grupy i plik każdej licencji. Szczegóły w [usage.pl.md](usage.pl.md#licencje).
 
 ## Testy
 
@@ -123,7 +125,7 @@ Poniższe punkty doprecyzowują specyfikację albo z niej wynikają. Każdy ma u
    Specyfikacja mówi o `not synced` dla `gentoo` w trybie domyślnym i o `not configured` dla `--all-repos`. Skoro `--all-repos` i tak pobiera dane dla wszystkich overlayów z pakietem, overlaye skonfigurowane lokalnie (np. `guru`) są oceniane tak samo jak `gentoo`.
 
 7. **Kanał testing proponuje także nowszą wersję stable.**
-   Zob. [statusy.md](statusy.md#szczegóły).
+   Zob. [statuses.pl.md](statuses.pl.md#szczegóły).
 
 8. **Status `unsupported` dla zainstalowanej wersji ma własny wariant podsumowania.**
    Specyfikacja nie przewiduje tej sytuacji, a zdarza się przy odblokowaniu przez `**`.

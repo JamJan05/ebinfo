@@ -1,5 +1,7 @@
 # Błędy i kody wyjścia
 
+*[English](errors.md) | Polski*
+
 ## Kody wyjścia
 
 | Kod | Znaczenie |
@@ -18,7 +20,7 @@
 
 ## Komunikaty
 
-Poniżej wersje angielskie. Przy polskiej lokalizacji (zob. [uzycie.md](uzycie.md#język)) te same komunikaty są po polsku, np. `błąd: nie znaleziono pakietu 'nosuch'` zamiast `error: package 'nosuch' was not found`; kody wyjścia i strumienie są te same.
+Poniżej wersje angielskie. Przy polskiej lokalizacji (zob. [usage.pl.md](usage.pl.md#język)) te same komunikaty są po polsku, np. `błąd: nie znaleziono pakietu 'nosuch'` zamiast `error: package 'nosuch' was not found`; kody wyjścia i strumienie są te same.
 
 Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` albo `warning:`.
 
@@ -32,7 +34,7 @@ Wszystkie komunikaty są krótkie, po angielsku i zaczynają się od `error:` al
 | `error: --all-repos needs ebuilds.info and cannot be combined with --offline` | podano jednocześnie `--all-repos` i `--offline` | `1` |
 | `error: a package is required (or --list-repos)` | nie podano ani pakietu, ani `--list-repos` (poprzedzone skrótem składni) | `1` |
 | `error: --list-repos takes no package, -u, -d, -m or -l` | `--list-repos` razem z nazwą pakietu, `-u`, `-d`, `-m` albo `-l` | `1` |
-| `warning: ebuilds.info unavailable, showing local Portage tree only` | problem z ebuilds.info (szczegóły niżej); program działa dalej | — |
+| `warning: ebuilds.info unavailable, showing local Portage tree only` | problem z ebuilds.info (szczegóły niżej); program działa dalej | - |
 | `Multiple packages found:` + lista | sama nazwa pasuje do kilku pakietów | `2` |
 
 Pełny wydruk przy niejednoznacznej nazwie:

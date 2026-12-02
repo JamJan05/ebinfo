@@ -42,7 +42,7 @@ def run(argv, lang=ENGLISH, **fakes):
 
 
 class KeywordStatus(unittest.TestCase):
-    """The table in docs/statusy.md, for amd64."""
+    """The table in docs/statuses.md, for amd64."""
 
     def test_rules(self):
         cases = [
@@ -131,7 +131,7 @@ class RemoteRows(unittest.TestCase):
 
 
 class Assess(unittest.TestCase):
-    """The seven variants of docs/statusy.md."""
+    """The seven variants of docs/statuses.md."""
 
     def rows(self, tree, installed):
         with mock.patch.object(local, "available", return_value=tree):

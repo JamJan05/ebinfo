@@ -1,5 +1,7 @@
 # Użycie
 
+*[English](usage.md) | Polski*
+
 ## Składnia
 
 ```text
@@ -89,7 +91,7 @@ Installed:      not installed
 |---|---|
 | `VERSION` | wersja ebuilda razem z rewizją, np. `3.11.15-r1` |
 | `SLOT` | slot bez subslotu: `0/3` wyświetla się jako `0` |
-| `STATUS` | `live`, `stable`, `testing` albo `unsupported`, zob. [statusy.md](statusy.md) |
+| `STATUS` | `live`, `stable`, `testing` albo `unsupported`, zob. [statuses.pl.md](statuses.pl.md) |
 | `REPOSITORY` | repozytorium, w którym jest ten ebuild |
 | `INFO` | dodatkowa informacja o wierszu albo puste pole (tabela niżej) |
 
@@ -117,7 +119,7 @@ Zainstalowane wiersze mają na początku znak `*`, także bez kolorów. Szeroko�
 
 Najnowsza wersja `stable` i najnowsza `testing` dla wybranej architektury, bez ebuildów live. Pod uwagę brane są tylko ebuildy z lokalnego drzewa, czyli takie, które Portage może zainstalować. Gdy żadna wersja nie ma danego statusu, wyświetla się `none`.
 
-Dla zainstalowanego pakietu liczą się tylko ebuildy ze slotu zainstalowanej wersji, a przy kilku slotach wiersze pojawiają się osobno w każdym bloku `Slot`. Dla pakietu, który nie jest zainstalowany, liczone są wszystkie sloty razem. Szczegóły w [statusy.md](statusy.md#kilka-slotów).
+Dla zainstalowanego pakietu liczą się tylko ebuildy ze slotu zainstalowanej wersji, a przy kilku slotach wiersze pojawiają się osobno w każdym bloku `Slot`. Dla pakietu, który nie jest zainstalowany, liczone są wszystkie sloty razem. Szczegóły w [statuses.pl.md](statuses.pl.md#kilka-slotów).
 
 ### `Newer upstream`
 
@@ -131,7 +133,7 @@ Pojawia się, gdy ebuilds.info zna wersję nowszą od najnowszej wersji z lokaln
 
 ### Podsumowanie
 
-Ostatnie wiersze to `Status` i, gdy jest aktualizacja, `Update`. Zasady opisuje [statusy.md](statusy.md). Przykłady:
+Ostatnie wiersze to `Status` i, gdy jest aktualizacja, `Update`. Zasady opisuje [statuses.pl.md](statuses.pl.md). Przykłady:
 
 ```text
 Status:         up to date
@@ -515,7 +517,7 @@ Slot 3.13:
   Status:         up to date
 ```
 
-Każdy slot ma własne `Latest stable` i `Latest testing`; wyjaśnia to [statusy.md](statusy.md#kilka-slotów).
+Każdy slot ma własne `Latest stable` i `Latest testing`; wyjaśnia to [statuses.pl.md](statuses.pl.md#kilka-slotów).
 
 ### Inna architektura
 
@@ -617,6 +619,6 @@ Jeśli overlaya nie ma na tej liście, Portage go nie widzi i `eb` też nie poka
 - **Błędy, ostrzeżenia i lista niejednoznacznych nazw** trafiają na stderr.
 - **Kolory** wyłączają się same po przekierowaniu wyjścia.
 - **Język** zależy od lokalizacji; skrypt, który czyta wynik, powinien ustawić `LC_ALL=C`, żeby dostać angielski niezależnie od maszyny.
-- **Kody wyjścia** (`0`, `1`, `2`, `130`) opisuje [bledy.md](bledy.md).
+- **Kody wyjścia** (`0`, `1`, `2`, `130`) opisuje [errors.pl.md](errors.pl.md).
 - **Stała architektura:** do porównań między maszynami podawaj `--arch`.
 - **Powtarzalny wynik:** podawaj `--offline`, żeby wynik zależał tylko od lokalnego drzewa.

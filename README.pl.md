@@ -159,18 +159,18 @@ pipx install --system-site-packages .
 pip install --user --break-system-packages .
 ```
 
-Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/instalacja.md](docs/instalacja.md).
+Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/installation.pl.md](docs/installation.pl.md).
 
 ## Dokumentacja
 
 | Dokument | Zawartość |
 |---|---|
-| [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
-| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, maski i keywordy, licencje, flagi USE, zależności, kolory, przykłady |
-| [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
-| [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
-| [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |
-| [docs/architektura.md](docs/architektura.md) | budowa programu i decyzje projektowe |
+| [docs/installation.pl.md](docs/installation.pl.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
+| [docs/usage.pl.md](docs/usage.pl.md) | opcje, podawanie pakietu, format wyniku, maski i keywordy, licencje, flagi USE, zależności, kolory, przykłady |
+| [docs/statuses.pl.md](docs/statuses.pl.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
+| [docs/data-sources.pl.md](docs/data-sources.pl.md) | odczyt z Portage i API ebuilds.info |
+| [docs/errors.pl.md](docs/errors.pl.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |
+| [docs/architecture.pl.md](docs/architecture.pl.md) | budowa programu i decyzje projektowe |
 
 ## Licencja
 

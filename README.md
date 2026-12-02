@@ -159,20 +159,20 @@ pipx install --system-site-packages .
 pip install --user --break-system-packages .
 ```
 
-Details, verification, updating, uninstalling and name conflicts: [docs/instalacja.md](docs/instalacja.md).
+Details, verification, updating, uninstalling and name conflicts: [docs/installation.md](docs/installation.md).
 
 ## Documentation
 
-The detailed documentation is currently available in Polish only.
+The detailed documentation is also available in Polish (the `*.pl.md` files next to each document).
 
 | Document | Contents |
 |---|---|
-| [docs/instalacja.md](docs/instalacja.md) | installing on Gentoo, PEP 668, conflicts over the `eb` name, uninstalling |
-| [docs/uzycie.md](docs/uzycie.md) | options, specifying a package, output format, masks and keywords, licences, USE flags, dependencies, colours, examples |
-| [docs/statusy.md](docs/statusy.md) | how a version's status and the update summary are determined |
-| [docs/zrodla-danych.md](docs/zrodla-danych.md) | reading from Portage and the ebuilds.info API |
-| [docs/bledy.md](docs/bledy.md) | error messages, warnings and exit codes |
-| [docs/architektura.md](docs/architektura.md) | how the program is built and the design decisions |
+| [docs/installation.md](docs/installation.md) | installing on Gentoo, PEP 668, conflicts over the `eb` name, uninstalling |
+| [docs/usage.md](docs/usage.md) | options, specifying a package, output format, masks and keywords, licences, USE flags, dependencies, colours, examples |
+| [docs/statuses.md](docs/statuses.md) | how a version's status and the update summary are determined |
+| [docs/data-sources.md](docs/data-sources.md) | reading from Portage and the ebuilds.info API |
+| [docs/errors.md](docs/errors.md) | error messages, warnings and exit codes |
+| [docs/architecture.md](docs/architecture.md) | how the program is built and the design decisions |
 
 ## License
 

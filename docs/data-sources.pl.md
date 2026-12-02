@@ -1,5 +1,7 @@
 # Źródła danych
 
+*[English](data-sources.md) | Polski*
+
 ## Przegląd
 
 | Dane | Źródło | Sieć |
@@ -113,7 +115,7 @@ Dokumentacja jest pod adresem <https://ebuilds.info/docs>. To aplikacja w JavaSc
 | | `/api/v1/packages/categories` | kategorie z liczbą pakietów |
 | | `/api/v1/packages/latest` | ostatnio dodane ebuildy |
 | | `/api/v1/packages/{category}/{name}/upstream` | informacje o wersji upstream |
-| | `/api/v1/packages/{category}/{name}/deps` | graf zależności; `ebuild_id`, `depth` (1–4) |
+| | `/api/v1/packages/{category}/{name}/deps` | graf zależności; `ebuild_id`, `depth` (1-4) |
 | USE Flags | `/api/v1/packages/useflags` | flagi USE z liczbą użyć i opisami |
 | | `/api/v1/packages/useflag/{flag}` | pakiety używające flagi |
 | Overlays | `/api/v1/overlays` | wszystkie overlaye ze statystykami |
@@ -256,7 +258,7 @@ Z wyników wybiera pakiety o dokładnie tej nazwie. Pobiera najwyżej 4 strony p
 
 - **Pierwszeństwo:** API nigdy nie nadpisuje danych lokalnych. Przy tej samej wersji w tym samym repozytorium wygrywa lokalne drzewo, a wiersz z API jest pomijany.
 - **Aktualizacje:** `Latest stable`, `Latest testing` i podsumowanie są liczone wyłącznie z lokalnego drzewa. Wersje `not synced` i `not configured` mogą się pojawić tylko w wierszu `Newer upstream`.
-- **Statusy:** wersje z API dostają status według tych samych reguł co lokalne, zob. [statusy.md](statusy.md).
+- **Statusy:** wersje z API dostają status według tych samych reguł co lokalne, zob. [statuses.pl.md](statuses.pl.md).
 
 ### Liczba zapytań
 

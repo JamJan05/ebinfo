@@ -1,5 +1,7 @@
 # Instalacja
 
+*[English](installation.md) | Polski*
+
 ## Wymagania
 
 - **Gentoo Linux** z zainstalowanym `sys-apps/portage`.
