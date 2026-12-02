@@ -1,20 +1,22 @@
 # ebinfo
 
-`eb` to małe narzędzie wiersza poleceń dla Gentoo Linux. Dla podanego pakietu pokazuje w jednym miejscu:
+*English | [Polski](README.pl.md)*
 
-- wszystkie dostępne wersje ebuildów ze wszystkich skonfigurowanych repozytoriów,
-- status każdej wersji dla twojej architektury: `stable`, `testing`, `live` albo `unsupported`,
-- zainstalowane wersje i repozytorium, z którego pochodzą,
-- najnowszą wersję stable i testing,
-- podsumowanie: czy masz aktualną wersję i do jakiej możesz zaktualizować,
-- z `-u` także flagi USE: jak Portage zbudowałby pakiet teraz, z opisami i z porównaniem do zainstalowanej wersji,
-- z `-d` także zależności: dla aktualnych flag USE, z informacją, co jest dla nich zainstalowane,
-- z `-m` także maski i keywordy: czemu Portage widzi daną wersję albo nie i co ją odblokowało,
-- z `-l` także licencje każdej wersji: czy `ACCEPT_LICENSE` je przyjmuje, do jakich grup należą i gdzie jest ich tekst.
+`eb` is a small command-line tool for Gentoo Linux. For a given package it shows, in one place:
 
-Program wypisuje wynik i kończy działanie. Nie ma TUI, GUI ani interaktywnego menu. Komunikaty są po polsku, gdy język systemu jest polski (`LANG=pl_PL.UTF-8`), a po angielsku w każdym innym przypadku; `LC_ALL=C eb ...` wymusza angielski.
+- every available ebuild version from all configured repositories,
+- the status of each version for your architecture: `stable`, `testing`, `live` or `unsupported`,
+- the installed versions and the repository they came from,
+- the latest stable and testing version,
+- a summary: whether you are up to date and what you can update to,
+- with `-u`, the USE flags: how Portage would build the package now, with descriptions and a comparison against the installed build,
+- with `-d`, the dependencies: for the current USE flags, with what is installed for each of them,
+- with `-m`, the masks and keywords: why Portage sees a version or not, and what unblocked it,
+- with `-l`, the licences of every version: whether `ACCEPT_LICENSE` accepts them, which groups they belong to and where their text is.
 
-## Przykład
+The program prints its result and exits. There is no TUI, GUI or interactive menu. Messages are in Polish when the system language is Polish (`LANG=pl_PL.UTF-8`) and in English in every other case; `LC_ALL=C eb ...` forces English.
+
+## Example
 
 ```text
 $ eb github-cli
@@ -33,9 +35,9 @@ Latest testing: 2.100.0
 Status:         up to date
 ```
 
-W terminalu statusy, zainstalowane wersje (`*`) i podsumowanie są dodatkowo kolorowane.
+In a terminal the statuses, the installed versions (`*`) and the summary are also coloured.
 
-### Flagi USE
+### USE flags
 
 ```text
 $ eb dev-lang/python -u --offline
@@ -56,9 +58,9 @@ USE flags of 3.14.7 (gentoo):
   + enabled   - disabled   (-) masked   * differs from the installed build
 ```
 
-Włączone flagi są czerwone, wyłączone niebieskie, tak jak w `emerge -pv`. `(+)` i `(-)` to flagi wymuszone albo zamaskowane przez profil, a `*` oznacza flagę ustawioną inaczej niż w zainstalowanej wersji. Opisy pochodzą z `metadata.xml` pakietu i z `profiles/` repozytoriów.
+Enabled flags are red and disabled ones blue, as in `emerge -pv`. `(+)` and `(-)` are flags forced or masked by the profile, and `*` marks a flag set differently than in the installed build. The descriptions come from the package's `metadata.xml` and from the repositories' `profiles/`.
 
-### Maski i keywordy
+### Masks and keywords
 
 ```text
 $ eb media-libs/gexiv2 -m --offline
@@ -73,9 +75,9 @@ Masks and keywords of media-libs/gexiv2 (ACCEPT_KEYWORDS: amd64):
   0.14.7   gentoo      ~alpha amd64 arm arm64      yes
 ```
 
-`VISIBLE` mówi, czy `emerge` w ogóle bierze tę wersję pod uwagę. `NOTE` podaje, co ją zatrzymuje (keyword testowy, brak keyworda, `package.mask` z komentarzem, licencja) albo co ją przepuściło (`package.accept_keywords`, `package.unmask`). Keyword twojej architektury jest kolorowany: stabilny zielony, testowy żółty, wykluczony czerwony.
+`VISIBLE` says whether `emerge` considers the version at all. `NOTE` gives what holds it back (a testing keyword, a missing keyword, `package.mask` with its comment, a licence) or what let it through (`package.accept_keywords`, `package.unmask`). The keyword of your architecture is coloured: stable green, testing yellow, excluded red.
 
-### Licencje
+### Licences
 
 ```text
 $ eb obsidian-bin -l --offline
@@ -90,9 +92,9 @@ Licenses of app-office/obsidian-bin (ACCEPT_LICENSE: @FREE):
   Obsidian-EULA  (none)  /var/db/repos/overlay-nuda/licenses/Obsidian-EULA
 ```
 
-`LICENSE` to zapis z ebuilda po rozwinięciu warunków USE, `ACCEPTED` mówi, czy `ACCEPT_LICENSE` i `package.license` go przyjmują. Druga tabela wymienia każdą licencję z grupami z `license_groups` i ścieżką do jej tekstu.
+`LICENSE` is the ebuild's licence string with the USE conditionals resolved, and `ACCEPTED` says whether `ACCEPT_LICENSE` and `package.license` accept it. The second table lists each licence with its groups from `license_groups` and the path to its text.
 
-### Zależności
+### Dependencies
 
 ```text
 $ eb dev-lang/python -d --offline
@@ -110,66 +112,68 @@ Dependencies of 3.14.7 (gentoo):
   !<sys-apps/shadow-4.7-r2             blocker     none
 ```
 
-Zależności są policzone dla flag USE, które obowiązują teraz, więc warunki `flaga? ( ... )` są już rozwinięte. `NEEDED` mówi, do czego zależność jest potrzebna: do zbudowania, do działania albo podczas instalacji. `INSTALLED` mówi, czy zależność jest spełniona: zainstalowana wersja (cyjan), wersja, która nie pasuje do atomu (żółty), albo `not installed` (czerwony).
+Dependencies are computed for the USE flags in effect now, so `flag? ( ... )` conditionals are already resolved. `NEEDED` says what the dependency is needed for: to build, to run or during installation. `INSTALLED` says whether the dependency is satisfied: the installed version (cyan), a version that does not match the atom (yellow), or `not installed` (red).
 
-## Użycie
+## Usage
 
 ```bash
-eb github-cli                      # sama nazwa pakietu
-eb dev-util/github-cli             # pełny atom
-eb -s github-cli                   # to samo; -s/--search nic nie robi, zostało dla zgodności
-eb github-cli -u                   # także flagi USE
-eb github-cli -d                   # także zależności
-eb github-cli -m                   # także maski i keywordy każdej wersji
-eb github-cli -l                   # także licencje każdej wersji
-eb github-cli -udml                # wszystko naraz (kolejność liter dowolna)
-LC_ALL=C eb github-cli             # po angielsku, choć system jest po polsku
-eb github-cli --arch arm64         # statusy dla innej architektury
-eb github-cli --all-repos          # także overlaye, których nie masz skonfigurowanych
-eb github-cli --offline            # bez sieci, tylko lokalne drzewo Portage
-eb --list-repos                    # repozytoria widoczne dla Portage
+eb github-cli                      # just the package name
+eb dev-util/github-cli             # full atom
+eb -s github-cli                   # the same; -s/--search does nothing, kept for compatibility
+eb github-cli -u                   # also the USE flags
+eb github-cli -d                   # also the dependencies
+eb github-cli -m                   # also the masks and keywords of every version
+eb github-cli -l                   # also the licences of every version
+eb github-cli -udml                # everything at once (letters in any order)
+LC_ALL=C eb github-cli             # in English even on a Polish system
+eb github-cli --arch arm64         # statuses for another architecture
+eb github-cli --all-repos          # also overlays you have not configured
+eb github-cli --offline            # no network, only the local Portage tree
+eb --list-repos                    # repositories visible to Portage
 ```
 
-Kody wyjścia: `0` sukces, `1` błąd, `2` niejednoznaczna nazwa pakietu, `130` przerwanie przez Ctrl+C.
+Exit codes: `0` success, `1` error, `2` ambiguous package name, `130` interrupted with Ctrl+C.
 
-## Skąd są dane
+## Where the data comes from
 
-Głównym źródłem jest lokalne drzewo Portage, czyli wszystkie repozytoria z `/etc/portage/repos.conf`: `gentoo`, overlaye dodane przez `eselect repository` i twoje lokalne overlaye. Dane są tak aktualne jak ostatni `emerge --sync`.
+The main source is the local Portage tree, that is every repository from `/etc/portage/repos.conf`: `gentoo`, overlays added with `eselect repository` and your own local overlays. The data is as fresh as your last `emerge --sync`.
 
-Uzupełniającym źródłem jest API [ebuilds.info](https://ebuilds.info/). Pokazuje wersje, które pojawiły się w repozytorium po twoim ostatnim syncu (`not synced`), a z `--all-repos` także wersje z overlayów, których nie masz skonfigurowanych (`not configured`). Takie wersje nigdy nie wpływają na `Latest stable`, `Latest testing` ani na status aktualizacji. Opcja `--offline` wyłącza sieć całkowicie.
+The supplementary source is the [ebuilds.info](https://ebuilds.info/) API. It shows versions that appeared in a repository after your last sync (`not synced`) and, with `--all-repos`, versions from overlays you have not configured (`not configured`). Such versions never affect `Latest stable`, `Latest testing` or the update status. The `--offline` option turns the network off entirely.
 
-## Instalacja
+## Installation
 
-Wymagania: Gentoo z `sys-apps/portage`, Python 3.11+ i `httpx`.
+Requirements: Gentoo with `sys-apps/portage`, Python 3.11+ and `httpx`.
 
-Na Gentoo zwykłe `pip install .` kończy się błędem `externally-managed-environment` (PEP 668). Moduł `portage` nie jest na PyPI i istnieje tylko w systemowym site-packages, więc środowisko, w którym działa `eb`, musi widzieć pakiety systemowe:
+On Gentoo a plain `pip install .` fails with `externally-managed-environment` (PEP 668). The `portage` module is not on PyPI and exists only in the system site-packages, so the environment `eb` runs in must be able to see the system packages:
 
 ```bash
-# zalecane: własny venv z dostępem do pakietów systemowych
+# recommended: a dedicated venv with access to the system packages
 python3 -m venv --system-site-packages ~/.venvs/eb
 ~/.venvs/eb/bin/pip install .
 ln -s ~/.venvs/eb/bin/eb ~/.local/bin/eb
 
-# albo pipx
+# or pipx
 pipx install --system-site-packages .
 
-# albo świadomie, z pominięciem ochrony PEP 668
+# or deliberately, bypassing the PEP 668 protection
 pip install --user --break-system-packages .
 ```
 
-Szczegóły, weryfikacja, aktualizacja, odinstalowanie i konflikty nazw: [docs/instalacja.md](docs/instalacja.md).
+Details, verification, updating, uninstalling and name conflicts: [docs/instalacja.md](docs/instalacja.md).
 
-## Dokumentacja
+## Documentation
 
-| Dokument | Zawartość |
+The detailed documentation is currently available in Polish only.
+
+| Document | Contents |
 |---|---|
-| [docs/instalacja.md](docs/instalacja.md) | instalacja na Gentoo, PEP 668, konflikty nazwy `eb`, odinstalowanie |
-| [docs/uzycie.md](docs/uzycie.md) | opcje, podawanie pakietu, format wyniku, maski i keywordy, licencje, flagi USE, zależności, kolory, przykłady |
-| [docs/statusy.md](docs/statusy.md) | jak wyznaczany jest status wersji i podsumowanie aktualizacji |
-| [docs/zrodla-danych.md](docs/zrodla-danych.md) | odczyt z Portage i API ebuilds.info |
-| [docs/bledy.md](docs/bledy.md) | komunikaty błędów, ostrzeżenia i kody wyjścia |
-| [docs/architektura.md](docs/architektura.md) | budowa programu i decyzje projektowe |
+| [docs/instalacja.md](docs/instalacja.md) | installing on Gentoo, PEP 668, conflicts over the `eb` name, uninstalling |
+| [docs/uzycie.md](docs/uzycie.md) | options, specifying a package, output format, masks and keywords, licences, USE flags, dependencies, colours, examples |
+| [docs/statusy.md](docs/statusy.md) | how a version's status and the update summary are determined |
+| [docs/zrodla-danych.md](docs/zrodla-danych.md) | reading from Portage and the ebuilds.info API |
+| [docs/bledy.md](docs/bledy.md) | error messages, warnings and exit codes |
+| [docs/architektura.md](docs/architektura.md) | how the program is built and the design decisions |
 
-## Licencja
+## License
 
 [MIT](LICENSE).
